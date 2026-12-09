@@ -5,7 +5,7 @@
 // New folder, New file and Rename: one name, Cancel and Apply. The modal stays open with the
 // server's reason when the action fails, such as a name that is taken.
 import { computed, onMounted, ref } from 'vue'
-import { AppButton, AppInput, AppModal, type AppInputHandle } from '@sankasten'
+import { AppButton, AppInput, AppModal, type AppInputHandle } from '@sankasten/ui'
 import { nameProblem } from './remotePath'
 
 const props = defineProps<{

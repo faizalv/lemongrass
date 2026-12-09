@@ -6,7 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import { gitStateOf, mergeInto } from '../git'
 import type { ProjectRef } from '../workspace'
 import type { GitForecast } from '../../../preload/types'
-import { AppButton, AppModal } from '@sankasten'
+import { AppButton, AppModal } from '@sankasten/ui'
 import GitForecastNotice from './GitForecastNotice.vue'
 
 const props = defineProps<{

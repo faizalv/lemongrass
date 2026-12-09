@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { AppIconButton } from '@sankasten'
+import { AppIconButton } from '@sankasten/ui'
 import TabIcon from './TabIcon.vue'
 import MatchName from './treeSearch/MatchName.vue'
 import { archiveIcon, biblioDirShapes, biblioFileShapes } from '../biblioIcons'

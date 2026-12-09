@@ -16,7 +16,7 @@ import {
   useMenuPlacement,
   vWheelScrollX,
   type MenuItem
-} from '@sankasten'
+} from '@sankasten/ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TabIcon from './TabIcon.vue'
 import StripIcon from './StripIcon.vue'

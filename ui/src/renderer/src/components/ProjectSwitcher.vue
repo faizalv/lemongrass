@@ -19,7 +19,7 @@ import {
   placeFloat,
   pointAnchor,
   placementStyle
-} from '@sankasten'
+} from '@sankasten/ui'
 import MarkedText from './MarkedText.vue'
 import { useProjectDelete } from '../projectDelete'
 import { projectHue } from '../projectHues'

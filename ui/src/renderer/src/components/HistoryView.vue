@@ -16,7 +16,7 @@ import {
   AppInput,
   AppSegmented,
   type MenuItem
-} from '@sankasten'
+} from '@sankasten/ui'
 import HistoryAmendModal from './HistoryAmendModal.vue'
 import GitIcon from './GitIcon.vue'
 import HistoryResetModal from './HistoryResetModal.vue'

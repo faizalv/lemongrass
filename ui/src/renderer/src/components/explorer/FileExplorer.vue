@@ -12,7 +12,7 @@ import {
   AppMenuButton,
   type AppInputHandle,
   type MenuItem
-} from '@sankasten'
+} from '@sankasten/ui'
 import TabIcon from '../TabIcon.vue'
 import SearchRows from '../treeSearch/SearchRows.vue'
 import TreeRow from '../treeSearch/TreeRow.vue'

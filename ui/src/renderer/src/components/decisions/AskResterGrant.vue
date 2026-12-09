@@ -17,7 +17,7 @@ import {
   AppModalActions,
   AppSegmented,
   AppSwitcher
-} from '@sankasten'
+} from '@sankasten/ui'
 
 // The grant stays mounted behind the decline step so Back keeps what was picked, but its actions,
 // teleported to the modal footer, are outside that hidden step and must be dropped explicitly.

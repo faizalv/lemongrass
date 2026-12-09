@@ -7,7 +7,13 @@
 // Its folder, history, clipboard and transfers live in filesStore, keyed by the tab, so a remount
 // keeps them.
 import { computed, onMounted, ref } from 'vue'
-import { AppButton, AppContextMenu, AppEmptyState, AppIconButton, type MenuItem } from '@sankasten'
+import {
+  AppButton,
+  AppContextMenu,
+  AppEmptyState,
+  AppIconButton,
+  type MenuItem
+} from '@sankasten/ui'
 import { sshIcon } from '../../../icons'
 import FilesNavbar from './FilesNavbar.vue'
 import FilesStatus from './FilesStatus.vue'

@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppCheckbox } from '@sankasten'
+import { AppCheckbox } from '@sankasten/ui'
 import {
   compactionSettings,
   setManagedCompaction,

@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppSegmented } from '@sankasten'
+import { AppSegmented } from '@sankasten/ui'
 import type { ConflictMode } from '../../conflictVerdicts'
 
 // The conflict tab's two views while a model holds the conflict: Decisions, what the human has to

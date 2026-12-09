@@ -19,7 +19,7 @@ import {
   AppInput,
   type AppInputHandle,
   AppSwitcher
-} from '@sankasten'
+} from '@sankasten/ui'
 import { isWindows } from '../../platform'
 import { policyPathError } from '../../policyPath'
 

@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { AppInput, AppSegmented } from '@sankasten'
+import { AppInput, AppSegmented } from '@sankasten/ui'
 import {
   appearance,
   loadAppearance,

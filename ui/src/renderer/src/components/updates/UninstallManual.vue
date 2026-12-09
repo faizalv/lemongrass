@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { AppIconButton } from '@sankasten'
+import { AppIconButton } from '@sankasten/ui'
 import { isWindows } from '../../platform'
 import { isMac } from '../../windowControls'
 

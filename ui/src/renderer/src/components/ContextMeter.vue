@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
-import { AppBalloon, AppButton, AppInfoPopover } from '@sankasten'
+import { AppBalloon, AppButton, AppInfoPopover } from '@sankasten/ui'
 import { seenText, tokenCount } from '../usage'
 import { contextHeadsUp, contextLevel } from '../contextLevels'
 import { balloonDue, dismissBalloon } from '../contextBalloons'

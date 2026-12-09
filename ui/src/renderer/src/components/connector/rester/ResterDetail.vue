@@ -5,7 +5,7 @@
 import { onMounted, ref, toRef } from 'vue'
 import { vaultSession, describeError, noteResterChange } from '../../../vaultSession'
 import type { VaultRester } from '../../../../../preload/types'
-import { AppButton, AppChip, AppEmptyState, AppIcon } from '@sankasten'
+import { AppButton, AppChip, AppEmptyState, AppIcon } from '@sankasten/ui'
 import EnvironmentsStrip from './EnvironmentsStrip.vue'
 import AuthenticationSection from './AuthenticationSection.vue'
 import UserCenter from './UserCenter.vue'

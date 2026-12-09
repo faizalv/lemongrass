@@ -16,7 +16,7 @@ import {
   AppDisclosure,
   AppEmptyState,
   AppSplitButton
-} from '@sankasten'
+} from '@sankasten/ui'
 import { computed, ref } from 'vue'
 import { finishOperation, gitStateOf } from '../git'
 import { openConflict, type ProjectRef } from '../workspace'

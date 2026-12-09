@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { AppConfirmButton } from '@sankasten'
+import { AppConfirmButton } from '@sankasten/ui'
 import { resolveTargetsOf } from '../reviewTargets'
 import { glowTab } from '../tabGlow'
 import type { ProjectRef } from '../workspace'

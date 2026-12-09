@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppChip, AppCodeValue, IconFrame, type IconShape } from '@sankasten'
+import { AppChip, AppCodeValue, IconFrame, type IconShape } from '@sankasten/ui'
 import type { AuthStep, AuthStepKind } from '../../../authFacts'
 
 // A login as a timeline: a numbered row per step, with an icon chip for what it does, for a fill

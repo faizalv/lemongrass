@@ -10,7 +10,7 @@ import {
   AppEmptyState,
   AppIconButton,
   AppTextarea
-} from '@sankasten'
+} from '@sankasten/ui'
 import { computed, ref } from 'vue'
 import {
   commitChanges,

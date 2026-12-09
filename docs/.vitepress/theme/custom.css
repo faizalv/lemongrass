@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* Copyright (C) 2026 The Lemongrass Authors */
 
-/* The site wears the app's design system: VitePress's theme variables are pointed at Sankasten tokens, so a token
-   change in sankasten/ restyles the site on its next build. Light values apply through data-theme="light", which
-   index.ts and the head script in config.ts keep in step with VitePress's toggle. */
-@import '../../../sankasten/src/styles/tokens.css';
+/* The site wears the app's design system: VitePress's theme variables are pointed at the tokens of the
+   @sankasten/ui version pinned in docs/package.json, so a token change reaches the site when that pin is bumped.
+   Light values apply through data-theme="light", which index.ts and the head script in config.ts keep in step
+   with VitePress's toggle. */
+@import '@sankasten/ui/styles/tokens.css';
 
 :root,
 .dark {

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import type { Component } from 'vue'
-import type { IconShape } from '@sankasten'
+import type { IconShape } from '@sankasten/ui'
 import ConflictView from './components/conflict/ConflictView.vue'
 import DeviceView from './components/DeviceView.vue'
 import DiffViewer from './components/DiffViewer.vue'

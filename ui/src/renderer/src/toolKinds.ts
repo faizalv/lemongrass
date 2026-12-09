@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-import type { IconShape } from '@sankasten'
+import type { IconShape } from '@sankasten/ui'
 import { deviceIcon, nodeIcon, resterClientIcon, vaultIcon } from './icons'
 import { nodeStatus } from './nodeStatus'
 import { vaultSession } from './vaultSession'

@@ -5,7 +5,7 @@
 // The strip atop a server tab's editor: one small tab per open file, and at the right end a
 // chevron pointing toward the Files layer that folds the editor into a bookmark on it. A dirty
 // file's close mark asks for a second click, like a dirty workspace tab.
-import { AppIconButton, AppTab, vWheelScrollX } from '@sankasten'
+import { AppIconButton, AppTab, vWheelScrollX } from '@sankasten/ui'
 import TabIcon from '../../TabIcon.vue'
 import { fileIconOf } from '../../../fileIcons'
 import type { RemoteFile } from './remoteFiles'

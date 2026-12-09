@@ -5,7 +5,7 @@
 import { computed, ref } from 'vue'
 import { userHandle } from '../../../userHandle'
 import type { VaultRester, VaultResterUser } from '../../../../../preload/types'
-import { AppButton, AppCheckbox, AppEmptyState, AppInput } from '@sankasten'
+import { AppButton, AppCheckbox, AppEmptyState, AppInput } from '@sankasten/ui'
 import UserModal from './UserModal.vue'
 import type { CommitRester } from './resterDraft'
 

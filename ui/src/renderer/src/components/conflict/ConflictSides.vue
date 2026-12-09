@@ -10,7 +10,7 @@ import type {
   GitConflictFile,
   GitConflictStage
 } from '../../../../preload/types'
-import { AppButton } from '@sankasten'
+import { AppButton } from '@sankasten/ui'
 
 type ConflictFile = Extract<GitConflictFile, { status: 'ok' }>
 

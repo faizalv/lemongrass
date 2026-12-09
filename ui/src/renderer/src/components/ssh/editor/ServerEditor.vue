@@ -6,7 +6,7 @@
 // and saved through the tab's file helper; a save is refused when the server's copy moved since
 // the read, and the banner then offers Reload or Overwrite.
 import { computed } from 'vue'
-import { AppButton, AppEmptyState, AppIconButton } from '@sankasten'
+import { AppButton, AppEmptyState, AppIconButton } from '@sankasten/ui'
 import CodeEditor from '../../CodeEditor.vue'
 import EditorStrip from './EditorStrip.vue'
 import { sshIcon } from '../../../icons'

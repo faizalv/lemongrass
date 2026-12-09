@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { onMounted, watch } from 'vue'
-import { AppButton, AppEmptyState, AppIconButton } from '@sankasten'
+import { AppButton, AppEmptyState, AppIconButton } from '@sankasten/ui'
 import type { Project } from '../../../preload/types'
 import { useProjectDelete } from '../projectDelete'
 

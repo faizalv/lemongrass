@@ -3,7 +3,14 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { AppButton, AppEmptyState, AppIcon, AppIconButton, AppInput, AppSwitcher } from '@sankasten'
+import {
+  AppButton,
+  AppEmptyState,
+  AppIcon,
+  AppIconButton,
+  AppInput,
+  AppSwitcher
+} from '@sankasten/ui'
 import '../../resterClient.css'
 import VaultUnlockInline from '../VaultUnlockInline.vue'
 import RequestList from './RequestList.vue'

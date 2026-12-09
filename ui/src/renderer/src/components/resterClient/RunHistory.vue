@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppIconButton, AppEmptyState } from '@sankasten'
+import { AppIconButton, AppEmptyState } from '@sankasten/ui'
 import { statusClass } from '../../resterClientCall'
 import { formatAge } from '../../relativeAge'
 import { ageNow } from '../../ageClock'

@@ -11,7 +11,7 @@ import {
   AppInput,
   AppSwitcher,
   AppConfirmButton
-} from '@sankasten'
+} from '@sankasten/ui'
 import type { ConnectionTestNotice, ResolvedSSHHost } from '../../../../preload/types'
 import ConnectionNoticeBanner from './ConnectionNoticeBanner.vue'
 import {

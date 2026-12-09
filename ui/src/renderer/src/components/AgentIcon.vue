@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { IconFrame } from '@sankasten'
+import { IconFrame } from '@sankasten/ui'
 import { VENDOR_MARKS as MARKS } from '../vendorMarks'
 
 // The vendor marks fill with currentColor here, unlike Settings, so a pad's icon follows its text

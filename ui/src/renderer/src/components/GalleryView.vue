@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AppEmptyState, AppIconButton, vTip, vWheelScrollX } from '@sankasten'
+import { AppEmptyState, AppIconButton, vTip, vWheelScrollX } from '@sankasten/ui'
 import { mediaUrlFor, resolveAfterRefresh, stepMediaIndex } from '../galleryRouting'
 import { galleryFocus, setGalleryPath, type ProjectRef } from '../workspace'
 import type { MediaItem, WorkspaceTab } from '../../../preload/types'

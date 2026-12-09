@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppIconButton, type CapsuleHue } from '@sankasten'
+import { AppIconButton, type CapsuleHue } from '@sankasten/ui'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NotificationBell from './NotificationBell.vue'
 import { isMac, loadWindowControls, windowControls } from '../windowControls'

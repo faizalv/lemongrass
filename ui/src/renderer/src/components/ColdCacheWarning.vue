@@ -8,7 +8,7 @@
 // never inside the terminal, so no terminal layer can sit above it, and it answers the keyboard, so
 // it can never trap the tab.
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { AppButton, AppIcon } from '@sankasten'
+import { AppButton, AppIcon } from '@sankasten/ui'
 import { continueCold, nudgeWaiting } from '../coldTabs'
 import { taskOfTab } from '../taskOwners'
 import { contextStore } from '../usage'

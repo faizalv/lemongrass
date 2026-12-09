@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { AppButton, AppInput, AppSwitcher } from '@sankasten'
+import { AppButton, AppInput, AppSwitcher } from '@sankasten/ui'
 import { clearReview, prepareReview, reviewOf, setReviewMessage } from '../../annotations'
 import { reviewTargetsOf } from '../../reviewTargets'
 import { plainCopy } from '../connector/rester/resterDraft'

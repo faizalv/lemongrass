@@ -5,7 +5,7 @@
 // Loads a key into ssh-agent (ssh-add). It says what that does first, then runs in a terminal the
 // human types the passphrase into.
 import { computed, ref } from 'vue'
-import { AppButton, AppModal } from '@sankasten'
+import { AppButton, AppModal } from '@sankasten/ui'
 import SSHRunTerminal from './SSHRunTerminal.vue'
 import type { SSHKey } from '../../../../preload/types'
 

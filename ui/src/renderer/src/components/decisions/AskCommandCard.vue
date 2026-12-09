@@ -14,7 +14,7 @@ import {
   AppProgressLine,
   AppSegmented,
   AppTextarea
-} from '@sankasten'
+} from '@sankasten/ui'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { Ask } from '../../../../preload/types'
 import { describeError, vaultSession } from '../../vaultSession'

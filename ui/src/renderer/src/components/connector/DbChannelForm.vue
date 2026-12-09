@@ -8,7 +8,14 @@
 import { computed, onMounted, ref, toRef, watch } from 'vue'
 import { vaultSession, describeError } from '../../vaultSession'
 import type { VaultChannelWithShortId } from '../../../../preload/types'
-import { AppButton, AppCheckbox, AppChip, AppInput, AppMultiPicker, AppSwitcher } from '@sankasten'
+import {
+  AppButton,
+  AppCheckbox,
+  AppChip,
+  AppInput,
+  AppMultiPicker,
+  AppSwitcher
+} from '@sankasten/ui'
 
 export interface DbChannelSeed {
   name: string

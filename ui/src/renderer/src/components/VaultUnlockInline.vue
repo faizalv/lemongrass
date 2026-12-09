@@ -5,7 +5,7 @@
 // A passphrase field that unlocks the vault in place, for a surface where a full gate or a modal
 // would break the flow, such as a dropdown that offers more once unlocked. It only unlocks; a vault
 // with no passphrase yet is set up in the Vault tab.
-import { AppButton, AppInput, type AppInputHandle } from '@sankasten'
+import { AppButton, AppInput, type AppInputHandle } from '@sankasten/ui'
 import { onMounted, ref } from 'vue'
 import { describeError, unlockVaultSession } from '../vaultSession'
 

@@ -11,7 +11,7 @@ import ConflictFilePicker from './ConflictFilePicker.vue'
 import ConflictFileView from './ConflictFileView.vue'
 import ConflictModeSwitch from './ConflictModeSwitch.vue'
 import DecisionsView from './DecisionsView.vue'
-import { AppEmptyState } from '@sankasten'
+import { AppEmptyState } from '@sankasten/ui'
 
 // The conflict tab: one for the whole conflict session. While a model holds the conflict it shows
 // Decisions, every block of every file the human has to decide; the switch shows one file in

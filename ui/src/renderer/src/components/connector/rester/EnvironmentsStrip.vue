@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { VaultEnvironment, VaultRester } from '../../../../../preload/types'
-import { AppButton, AppCapsule, AppConfirmButton, AppIcon, AppMosaic } from '@sankasten'
+import { AppButton, AppCapsule, AppConfirmButton, AppIcon, AppMosaic } from '@sankasten/ui'
 import { environmentHue } from '../../../environmentHue'
 import EnvironmentModal from './EnvironmentModal.vue'
 import type { CommitRester } from './resterDraft'

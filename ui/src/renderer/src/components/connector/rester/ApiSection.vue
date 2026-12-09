@@ -7,7 +7,7 @@ import { apiFacts } from '../../../authFacts'
 import AuthFacts from './AuthFacts.vue'
 import { ref, watch } from 'vue'
 import type { VaultResterAPI, VaultRester, VaultTokenPlacement } from '../../../../../preload/types'
-import { AppButton, AppIconButton, AppInput, AppSegmented, AppConfirmButton } from '@sankasten'
+import { AppButton, AppIconButton, AppInput, AppSegmented, AppConfirmButton } from '@sankasten/ui'
 import {
   defaultResterAPI,
   headerDrafts,

@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppIconButton } from '@sankasten'
+import { AppIconButton } from '@sankasten/ui'
 import { onMounted } from 'vue'
 import GitPanelButton from './GitPanelButton.vue'
 import NodeModal from './NodeModal.vue'

@@ -7,7 +7,7 @@
 // main, which owns the ControlMaster socket folder; the terminal itself is an ordinary shell
 // registry session, so it keeps running while the tab is hidden, moved or behind the editor.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { AppButton, AppEdgeTab, AppEmptyState } from '@sankasten'
+import { AppButton, AppEdgeTab, AppEmptyState } from '@sankasten/ui'
 import ShellView from '../ShellView.vue'
 import TabIcon from '../TabIcon.vue'
 import FilesLayer from './files/FilesLayer.vue'

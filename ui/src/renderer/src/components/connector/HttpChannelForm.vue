@@ -22,7 +22,7 @@ import {
   AppInput,
   AppSegmented,
   AppSwitcher
-} from '@sankasten'
+} from '@sankasten/ui'
 
 const props = defineProps<{
   resters: string[]

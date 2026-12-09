@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { AppButton, AppDisclosure, AppEmptyState } from '@sankasten'
+import { AppButton, AppDisclosure, AppEmptyState } from '@sankasten/ui'
 import type { CreditEntry, CreditGroup, CreditsResult } from '../../../../preload/types'
 
 const GROUPS: { id: CreditGroup; label: string }[] = [

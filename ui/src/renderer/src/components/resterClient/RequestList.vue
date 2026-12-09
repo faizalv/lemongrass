@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
-import { AppIconButton, AppEmptyState, AppInput, type AppInputHandle } from '@sankasten'
+import { AppIconButton, AppEmptyState, AppInput, type AppInputHandle } from '@sankasten/ui'
 import type { ResterClientRequest } from '../../../../preload/types'
 
 defineProps<{

@@ -6,7 +6,7 @@
 // open, where it points, the key it logs in with, its open tabs and its actions. Its config entry
 // shows only when asked for.
 import { computed, ref } from 'vue'
-import { AppButton, AppCapsule, AppIconButton, AppNavItem } from '@sankasten'
+import { AppButton, AppCapsule, AppIconButton, AppNavItem } from '@sankasten/ui'
 import CodeReader from '../CodeReader.vue'
 import { describeError } from '../../vaultSession'
 import { filesFolderOf } from './files/filesStore'

@@ -17,7 +17,7 @@ import {
   AppSegmented,
   AppTextarea,
   type AppInputHandle
-} from '@sankasten'
+} from '@sankasten/ui'
 import MarkdownReader from './MarkdownReader.vue'
 import { biblioImageUrl, renderReaderMarkdown, type ImageUrl } from '../readerMarkdown'
 import {

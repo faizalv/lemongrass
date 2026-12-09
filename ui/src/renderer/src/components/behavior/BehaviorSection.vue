@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { AppCheckbox, AppConfirmButton, AppEmptyState } from '@sankasten'
+import { AppCheckbox, AppConfirmButton, AppEmptyState } from '@sankasten/ui'
 import { behaviorLog, clearBehaviorLog, loadBehaviorLog, setBehaviorLog } from '../../behaviorLog'
 import { formatWhen } from './behaviorFormat'
 

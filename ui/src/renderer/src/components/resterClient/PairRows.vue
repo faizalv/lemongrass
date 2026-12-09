@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppButton, AppIconButton, AppInput } from '@sankasten'
+import { AppButton, AppIconButton, AppInput } from '@sankasten/ui'
 import type { ResterClientPair } from '../../../../preload/types'
 
 defineProps<{

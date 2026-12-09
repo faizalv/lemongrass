@@ -15,7 +15,7 @@ import {
   AppNavItem,
   AppSwitcher,
   type MenuItem
-} from '@sankasten'
+} from '@sankasten/ui'
 import BiblioTreeItem from './BiblioTreeItem.vue'
 import MarkdownEditor from './MarkdownEditor.vue'
 import TreeSearchBar from './treeSearch/TreeSearchBar.vue'

@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { AppButton, AppModal, AppSegmented, AppTextarea } from '@sankasten'
+import { AppButton, AppModal, AppSegmented, AppTextarea } from '@sankasten/ui'
 import { approvals, closeApprovals, decideApproval, ensureAccountChoices } from '../workgroups'
 import { accountStore } from '../accounts'
 import { shellAccountOf } from '../workspace'

@@ -11,6 +11,7 @@
     "@fontsource-variable/comfortaa": "5.3.0",
     "@fontsource-variable/dm-sans": "5.3.0",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@sankasten/ui": "0.1.0",
     "vitepress": "1.6.4"
   }
 }

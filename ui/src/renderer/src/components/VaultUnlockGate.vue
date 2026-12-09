@@ -4,7 +4,7 @@
 <script setup lang="ts">
 // The passphrase gate shown while the vault session is locked. Its styles come from vault.css, so it
 // must render inside a .vault-tab element.
-import { AppButton, AppIcon, AppInput } from '@sankasten'
+import { AppButton, AppIcon, AppInput } from '@sankasten/ui'
 import { computed, onMounted, ref } from 'vue'
 import '../vault.css'
 import { clearShortIds, describeError, unlockVaultSession } from '../vaultSession'

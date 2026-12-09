@@ -5,7 +5,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import { vaultSession, describeError } from '../../vaultSession'
 import type { VaultChannel, VaultChannelWithShortId } from '../../../../preload/types'
-import { AppButton, AppEmptyState, AppInput, AppSwitcher, AppConfirmButton } from '@sankasten'
+import { AppButton, AppEmptyState, AppInput, AppSwitcher, AppConfirmButton } from '@sankasten/ui'
 import DbChannelForm, { type DbChannelSeed } from './DbChannelForm.vue'
 import { matchesQuery } from './listFilter'
 

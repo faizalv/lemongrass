@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { AppButton, AppModal } from '@sankasten'
+import { AppButton, AppModal } from '@sankasten/ui'
 import { describeError } from '../../vaultSession'
 import { tildePath } from './sshView'
 import type { SSHHostList } from '../../../../preload/types'

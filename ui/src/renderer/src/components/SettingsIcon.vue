@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { IconFrame } from '@sankasten'
+import { IconFrame } from '@sankasten/ui'
 import {
   AGY_MARK,
   AGY_MARK_BOX,

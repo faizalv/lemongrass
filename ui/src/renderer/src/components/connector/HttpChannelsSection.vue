@@ -9,7 +9,7 @@ import type {
   VaultHTTPChannelWithShortId,
   VaultResterSummary
 } from '../../../../preload/types'
-import { AppButton, AppEmptyState, AppInput, AppSwitcher, AppConfirmButton } from '@sankasten'
+import { AppButton, AppEmptyState, AppInput, AppSwitcher, AppConfirmButton } from '@sankasten/ui'
 import HttpChannelForm from './HttpChannelForm.vue'
 import ChannelTypeIcon from './ChannelTypeIcon.vue'
 import { matchesQuery, resterDomains } from './listFilter'

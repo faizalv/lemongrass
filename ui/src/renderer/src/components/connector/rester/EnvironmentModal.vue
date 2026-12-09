@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { VaultEnvironment } from '../../../../../preload/types'
-import { AppButton, AppIconButton, AppInput, AppModal } from '@sankasten'
+import { AppButton, AppIconButton, AppInput, AppModal } from '@sankasten/ui'
 import { headerDrafts, headersFromDrafts, type HeaderDraft } from './resterDraft'
 
 const props = defineProps<{

@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { AppBanner, AppButton, AppEmptyState, AppModal, AppPad } from '@sankasten'
+import { AppBanner, AppButton, AppEmptyState, AppModal, AppPad } from '@sankasten/ui'
 import WorkspaceLayout from './WorkspaceLayout.vue'
 import {
   addShell,

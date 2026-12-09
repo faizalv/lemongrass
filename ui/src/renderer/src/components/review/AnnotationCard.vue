@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
-import { AppButton, AppTextarea } from '@sankasten'
+import { AppButton, AppTextarea } from '@sankasten/ui'
 import AgentIcon from '../AgentIcon.vue'
 import AgentWorking from '../conflict/AgentWorking.vue'
 import type { CardReply } from '../../annotationGutter'

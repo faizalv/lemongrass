@@ -10,7 +10,7 @@ import {
   type AppInputHandle,
   type MenuAnchor,
   type MenuItem
-} from '@sankasten'
+} from '@sankasten/ui'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { deleteBranch, gitStateOf, switchBranch, updateBranch } from '../git'
 import type { ProjectRef } from '../workspace'

@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { AppButton, AppModal } from '@sankasten'
+import { AppButton, AppModal } from '@sankasten/ui'
 import { closeJoin, confirmJoin, joining } from '../workgroups'
 
 const cancelButton = ref<InstanceType<typeof AppButton> | null>(null)

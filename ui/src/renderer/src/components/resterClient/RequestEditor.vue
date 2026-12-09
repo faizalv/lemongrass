@@ -12,7 +12,7 @@ import {
   AppSegmented,
   AppSwitcher,
   AppTextarea
-} from '@sankasten'
+} from '@sankasten/ui'
 import PairRows from './PairRows.vue'
 import MultipartRows from './MultipartRows.vue'
 import FilePick from './FilePick.vue'

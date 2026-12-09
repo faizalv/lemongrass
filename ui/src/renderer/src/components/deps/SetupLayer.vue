@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { AppButton, AppEmptyState, AppModal } from '@sankasten'
+import { AppButton, AppEmptyState, AppModal } from '@sankasten/ui'
 import MarkedText from '../MarkedText.vue'
 import DepRow from './DepRow.vue'
 import { depsStore } from '../../deps'

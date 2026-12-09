@@ -2,7 +2,7 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import { computed, nextTick, ref, type Ref } from 'vue'
-import { type AppInputHandle } from '@sankasten'
+import { type AppInputHandle } from '@sankasten/ui'
 
 export interface SearchFieldOptions {
   // Where focus returns when the field closes, the panel itself.

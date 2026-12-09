@@ -8,7 +8,7 @@ import type { ConflictThreadState } from '../../conflictThread'
 import { fileStatusText } from '../../conflictDecisions'
 import { useFileDecisions } from '../../conflictFiles'
 import type { ProjectRef } from '../../workspace'
-import { AppSwitcher } from '@sankasten'
+import { AppSwitcher } from '@sankasten/ui'
 
 // Switches the file the conflict tab shows, among the files git still reports conflicted. While a
 // model holds the conflict each file says what waits for the human in it.

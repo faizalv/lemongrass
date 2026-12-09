@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppActivity, AppBadge, AppEmptyState } from '@sankasten'
+import { AppActivity, AppBadge, AppEmptyState } from '@sankasten/ui'
 import { computed } from 'vue'
 import { tabActivity } from '../tabStates'
 import { openApprovals, pendingFor, workgroupStateOf } from '../workgroups'

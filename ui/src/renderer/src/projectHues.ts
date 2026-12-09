@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-import { capsuleHue, isCapsuleHue, leastUsedHue, type CapsuleHue } from '@sankasten'
+import { capsuleHue, isCapsuleHue, leastUsedHue, type CapsuleHue } from '@sankasten/ui'
 import type { Project } from '../../preload/types'
 
 // A project's color everywhere it shows: its monogram, the switcher row and the header gradient.

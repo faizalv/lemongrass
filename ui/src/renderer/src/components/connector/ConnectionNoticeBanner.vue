@@ -4,7 +4,7 @@
 <script setup lang="ts">
 // The caveat of a passing connection test, with its fix statement on its own line to copy.
 import { onBeforeUnmount, ref } from 'vue'
-import { AppBanner, AppIconButton } from '@sankasten'
+import { AppBanner, AppIconButton } from '@sankasten/ui'
 import type { ConnectionTestNotice } from '../../../../preload/types'
 
 defineProps<{ notice: ConnectionTestNotice }>()

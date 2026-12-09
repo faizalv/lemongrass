@@ -15,7 +15,7 @@ import {
   AppNavItem,
   AppSegmented,
   AppSwitcher
-} from '@sankasten'
+} from '@sankasten/ui'
 import type {
   NodeGrantView,
   NodeIssued,

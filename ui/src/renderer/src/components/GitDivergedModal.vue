@@ -6,7 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import { gitStateOf, rebaseOntoUpstream, type GitDiverged } from '../git'
 import type { ProjectRef } from '../workspace'
 import type { GitForecast } from '../../../preload/types'
-import { AppButton, AppModal } from '@sankasten'
+import { AppButton, AppModal } from '@sankasten/ui'
 import GitCounts from './GitCounts.vue'
 import GitForecastNotice from './GitForecastNotice.vue'
 

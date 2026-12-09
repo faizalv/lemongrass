@@ -6,7 +6,7 @@
 // session's own log. It is shown to teach how caching behaves and to compare vendors, so it reports
 // what happened and never predicts.
 import { computed, ref, useId } from 'vue'
-import { AppButton, AppInfoPopover } from '@sankasten'
+import { AppButton, AppInfoPopover } from '@sankasten/ui'
 import { tokenCount } from '../usage'
 import type { TurnUsage } from '../../../preload/types'
 

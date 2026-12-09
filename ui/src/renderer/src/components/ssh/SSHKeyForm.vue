@@ -5,7 +5,7 @@
 // The fields of a new key, shared by Create key and the inline key step of Add server. The parent
 // owns the buttons and calls create().
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { AppInput, type AppInputHandle } from '@sankasten'
+import { AppInput, type AppInputHandle } from '@sankasten/ui'
 import { describeError } from '../../vaultSession'
 import type { SSHKey } from '../../../../preload/types'
 

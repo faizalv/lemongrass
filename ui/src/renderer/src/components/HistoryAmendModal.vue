@@ -5,7 +5,7 @@
 import { onMounted, ref } from 'vue'
 import type { ProjectRef } from '../workspace'
 import type { GitCommit } from '../../../preload/types'
-import { AppBanner, AppButton, AppModal, AppTextarea } from '@sankasten'
+import { AppBanner, AppButton, AppModal, AppTextarea } from '@sankasten/ui'
 
 const props = defineProps<{
   project: ProjectRef

@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppIconButton } from '@sankasten'
+import { AppIconButton } from '@sankasten/ui'
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { pendingFor, refreshWorkgroups, workgroupStateOf } from '../workgroups'
 import { liveShellCount, type ProjectRef } from '../workspace'

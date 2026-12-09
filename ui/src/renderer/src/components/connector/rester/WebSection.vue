@@ -13,7 +13,7 @@ import {
   AppSegmented,
   AppSwitcher,
   AppConfirmButton
-} from '@sankasten'
+} from '@sankasten/ui'
 import { computed, ref, watch } from 'vue'
 import type { VaultRester } from '../../../../../preload/types'
 import { fieldKeys, type CommitRester } from './resterDraft'

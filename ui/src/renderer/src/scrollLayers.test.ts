@@ -20,9 +20,10 @@ const TEXT_BOXES = new Set([
   '.forecast-paths'
 ])
 
+// The design system's styles are checked as installed, since that is the copy the renderer bundles.
 const ROOTS = [
   join(import.meta.dirname, '.'),
-  join(import.meta.dirname, '../../../../sankasten/src')
+  join(import.meta.dirname, '../../../node_modules/@sankasten/ui/src')
 ]
 
 function sourceFiles(dir: string): string[] {

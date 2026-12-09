@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppSpinner } from '@sankasten'
+import { AppSpinner } from '@sankasten/ui'
 
 // What the agent is doing with something the human is waiting on: a spinner while its tab's turn
 // runs, a plain line when it is idle, so the human never stares at a still screen guessing.

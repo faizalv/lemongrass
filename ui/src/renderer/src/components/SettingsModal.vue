@@ -12,7 +12,7 @@ import {
   AppModal,
   AppNavGroup,
   AppNavItem
-} from '@sankasten'
+} from '@sankasten/ui'
 import {
   PRIMARY_ACCOUNT_DIR,
   accountNameError,

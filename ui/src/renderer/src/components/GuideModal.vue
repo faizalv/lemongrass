@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppModal } from '@sankasten'
+import { AppModal } from '@sankasten/ui'
 import { GUIDE_CARDS } from '../guide'
 
 const emit = defineEmits<{

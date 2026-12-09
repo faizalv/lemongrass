@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { AppBanner } from '@sankasten'
+import { AppBanner } from '@sankasten/ui'
 import DepRow from './deps/DepRow.vue'
 import { depsStore } from '../deps'
 import type { GitForecast } from '../../../preload/types'

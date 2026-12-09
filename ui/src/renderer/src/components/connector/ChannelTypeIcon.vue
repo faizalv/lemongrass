@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { IconFrame } from '@sankasten'
+import { IconFrame } from '@sankasten/ui'
 // An HTTP channel's type as a glyph: braces for api, a globe for web, a phone for app.
 withDefaults(defineProps<{ type: 'api' | 'web' | 'app'; size?: number }>(), { size: 12 })
 </script>

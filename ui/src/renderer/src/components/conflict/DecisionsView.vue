@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { AppBadge, AppEmptyState, AppSegmented } from '@sankasten'
+import { AppBadge, AppEmptyState, AppSegmented } from '@sankasten/ui'
 import type { ConflictThreadState } from '../../conflictThread'
 import { useFileDecisions } from '../../conflictFiles'
 import {

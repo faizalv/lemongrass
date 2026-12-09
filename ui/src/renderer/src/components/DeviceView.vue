@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { AppButton, AppIconButton } from '@sankasten'
+import { AppButton, AppIconButton } from '@sankasten/ui'
 import DepRow from './deps/DepRow.vue'
 import { depsStore } from '../deps'
 import { avcCodecString, concatBytes } from '../h264'

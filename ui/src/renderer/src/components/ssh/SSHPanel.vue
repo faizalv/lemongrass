@@ -13,7 +13,7 @@ import {
   AppInput,
   AppMosaic,
   AppSegmented
-} from '@sankasten'
+} from '@sankasten/ui'
 import '../../ssh.css'
 import { describeError } from '../../vaultSession'
 import { keyIcon, sshIcon } from '../../icons'

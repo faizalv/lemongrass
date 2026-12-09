@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AppActivity, AppBanner, AppButton, AppEmptyState, AppModal } from '@sankasten'
+import { AppActivity, AppBanner, AppButton, AppEmptyState, AppModal } from '@sankasten/ui'
 import { heldThinkers } from '../thinkerHold'
 import { bodyParts, type BodyPart } from '../mentions'
 import { disbandWorkgroup, refreshWorkgroups, workgroupStateOf } from '../workgroups'

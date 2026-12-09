@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, provide, reactive, ref, watch } from 'vue'
-import { AppEmptyState, AppIcon, AppIconButton, AppInput, AppSegmented } from '@sankasten'
+import { AppEmptyState, AppIcon, AppIconButton, AppInput, AppSegmented } from '@sankasten/ui'
 import CodeReader from '../CodeReader.vue'
 import JsonNode from './JsonNode.vue'
 import HistoryPopover from './HistoryPopover.vue'

@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { AppButton, AppInput, AppTextarea } from '@sankasten'
+import { AppButton, AppInput, AppTextarea } from '@sankasten/ui'
 import { draftFits, type BlockCard, type Draft, type ListState } from '../../conflictDecisions'
 import type { ProjectRef } from '../../workspace'
 import BlockSides from './BlockSides.vue'

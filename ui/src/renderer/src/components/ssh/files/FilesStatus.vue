@@ -5,7 +5,7 @@
 // The layer's occasional status at the bottom left: a spinner with what a slow operation is doing
 // and one line per running transfer, Cancel showing on hover. Nothing renders otherwise, and a
 // failed transfer reports in the banner instead.
-import { AppIconButton, AppSpinner } from '@sankasten'
+import { AppIconButton, AppSpinner } from '@sankasten/ui'
 import { formatSize } from '../../../explorerOps'
 import type { FileTransfer } from './filesStore'
 

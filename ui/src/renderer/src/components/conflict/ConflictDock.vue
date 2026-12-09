@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AppBadge, AppButton } from '@sankasten'
+import { AppBadge, AppButton } from '@sankasten/ui'
 import { chatOf, focusChat, setChatOpen } from '../../conflictChatStore'
 import { unreadCount, type ChatScope } from '../../conflictChat'
 import { commentDraftsOf } from '../../conflictCommentStore'

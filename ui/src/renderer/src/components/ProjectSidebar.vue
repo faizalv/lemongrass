@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { AppEmptyState, AppIcon, AppIconButton, AppSegmented } from '@sankasten'
+import { AppEmptyState, AppIcon, AppIconButton, AppSegmented } from '@sankasten/ui'
 import BiblioPanel from './BiblioPanel.vue'
 import FileExplorer from './explorer/FileExplorer.vue'
 import GitPanel from './GitPanel.vue'

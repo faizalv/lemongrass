@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppButton, AppIconButton, AppInput, AppSegmented } from '@sankasten'
+import { AppButton, AppIconButton, AppInput, AppSegmented } from '@sankasten/ui'
 import FilePick from './FilePick.vue'
 import type { ResterClientPart, ResterClientPickedFile } from '../../../../preload/types'
 

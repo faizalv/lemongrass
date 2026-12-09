@@ -6,7 +6,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createBranch } from '../git'
 import type { ProjectRef } from '../workspace'
 import type { GitBranches } from '../../../preload/types'
-import { AppButton, AppInput, type AppInputHandle, AppModal, AppSwitcher } from '@sankasten'
+import { AppButton, AppInput, type AppInputHandle, AppModal, AppSwitcher } from '@sankasten/ui'
 
 const props = defineProps<{
   project: ProjectRef

@@ -5,7 +5,7 @@
 // Create key. A server learns a key from its admin or its VM management page, never from the app,
 // so creating one ends on the public key to hand over.
 import { onBeforeUnmount, ref } from 'vue'
-import { AppButton, AppIcon, AppModal } from '@sankasten'
+import { AppButton, AppIcon, AppModal } from '@sankasten/ui'
 import SSHKeyForm from './SSHKeyForm.vue'
 import { describeError } from '../../vaultSession'
 import type { SSHKey } from '../../../../preload/types'

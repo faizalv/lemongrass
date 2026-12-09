@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { AppSegmented, AppSwitcher } from '@sankasten'
+import { AppSegmented, AppSwitcher } from '@sankasten/ui'
 import { refreshZoomPresets, setZoom, zoom, zoomLabel } from '../../zoom'
 import { AUTO_LOCK_CHOICES, loadVaultAutoLock, setVaultAutoLock } from '../../vaultSession'
 import { RUN_LIMIT_CHOICES } from '../../../../preload/resterHistory'

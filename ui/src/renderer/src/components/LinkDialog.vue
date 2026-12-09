@@ -5,7 +5,7 @@
 // Links a project to a group anchor: every open tab of both shows as a card colored by how cheap it is to pick
 // up, the human keeps tabs by hand or with Reorganize, and Link closes the rest.
 import { computed, onMounted, ref } from 'vue'
-import { AppBanner, AppButton, AppEmptyState, AppModal, AppPad, AppSpinner } from '@sankasten'
+import { AppBanner, AppButton, AppEmptyState, AppModal, AppPad, AppSpinner } from '@sankasten/ui'
 import TabIcon from './TabIcon.vue'
 import { linkCandidates, linkProjectTabs, type ProjectRef } from '../workspace'
 import { tabKindOf } from '../tabKinds'

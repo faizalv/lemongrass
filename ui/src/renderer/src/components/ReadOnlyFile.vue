@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { AppEmptyState } from '@sankasten'
+import { AppEmptyState } from '@sankasten/ui'
 import CodeReader from './CodeReader.vue'
 import type { DocEntry } from '../workspace'
 import type { LineReveal } from '../lineReveal'

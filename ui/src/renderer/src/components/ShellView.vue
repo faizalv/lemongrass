@@ -20,7 +20,7 @@ import {
   terminalFontReady,
   type ShellSpec
 } from '../shellRegistry'
-import { AppButton, AppContextMenu, AppEmptyState, type MenuItem } from '@sankasten'
+import { AppButton, AppContextMenu, AppEmptyState, type MenuItem } from '@sankasten/ui'
 import { heldThinkers } from '../thinkerHold'
 import { terminalScheme } from '../appearance'
 import { PATH_DRAG_MIME, isPathDrag, quotePath } from '../pathDrag'

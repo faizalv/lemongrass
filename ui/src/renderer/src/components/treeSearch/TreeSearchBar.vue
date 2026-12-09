@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppInput } from '@sankasten'
+import { AppInput } from '@sankasten/ui'
 import type { SearchField } from '../../useSearchField'
 
 // The default slot holds a view's own search options under the field, such as Biblio's scope.

@@ -16,7 +16,7 @@ import {
   AppNavItem,
   AppSegmented,
   type IconShape
-} from '@sankasten'
+} from '@sankasten/ui'
 import VaultNavIcon from './VaultNavIcon.vue'
 import VaultUnlockGate from './VaultUnlockGate.vue'
 import DecisionsSection from './decisions/DecisionsSection.vue'

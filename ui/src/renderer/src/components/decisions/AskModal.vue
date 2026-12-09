@@ -17,7 +17,7 @@ import {
   AppModal,
   AppModalActions,
   AppTextarea
-} from '@sankasten'
+} from '@sankasten/ui'
 import VaultUnlockGate from '../VaultUnlockGate.vue'
 import AskCommandCard from './AskCommandCard.vue'
 import AskDbGrant from './AskDbGrant.vue'

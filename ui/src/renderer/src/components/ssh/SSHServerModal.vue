@@ -13,7 +13,7 @@ import {
   type AppInputHandle,
   AppModal,
   AppSwitcher
-} from '@sankasten'
+} from '@sankasten/ui'
 import SSHKeyForm from './SSHKeyForm.vue'
 import { describeError } from '../../vaultSession'
 import { tildePath } from './sshView'

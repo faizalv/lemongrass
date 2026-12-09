@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { AppButton } from '@sankasten'
+import { AppButton } from '@sankasten/ui'
 import DepRow from './DepRow.vue'
 import { depsStore } from '../../deps'
 import { agentDeps, agentGroupText, anyAgentReady, osText } from '../../depsView'

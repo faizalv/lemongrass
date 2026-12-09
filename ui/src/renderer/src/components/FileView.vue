@@ -12,7 +12,7 @@ const markdownModes = reactive(new Map<string, MarkdownMode>())
 
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
-import { AppEmptyState, AppSegmented } from '@sankasten'
+import { AppEmptyState, AppSegmented } from '@sankasten/ui'
 import MarkdownReader from './MarkdownReader.vue'
 import ReadOnlyFile from './ReadOnlyFile.vue'
 import {

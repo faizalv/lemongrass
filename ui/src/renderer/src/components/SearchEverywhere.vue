@@ -3,8 +3,8 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AppButton, AppChip, AppEmptyState, AppInput, AppSegmented } from '@sankasten'
-import type { AppInputHandle } from '@sankasten'
+import { AppButton, AppChip, AppEmptyState, AppInput, AppSegmented } from '@sankasten/ui'
+import type { AppInputHandle } from '@sankasten/ui'
 import TabIcon from './TabIcon.vue'
 import MatchName from './treeSearch/MatchName.vue'
 import { fileIconOf } from '../fileIcons'

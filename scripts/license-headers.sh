@@ -3,17 +3,16 @@
 # Copyright (C) 2026 The Lemongrass Authors
 
 # Adds the license header to every tracked source file that lacks one. With --check it only lists those files and fails.
-# Files under sankasten/ are the Sankasten design system, Apache-2.0 under its own holder; every other file is MPL-2.0.
-# The check fails a file whose header carries the other identifier, or one left from an earlier license, and the
-# stamping run restamps it, so a file moved across that line is corrected rather than kept.
+# The check fails a file whose header carries another identifier, such as one left from an earlier license, and the
+# stamping run restamps it.
 set -eu
 
 # sh reads a script while running it, and a license switch restamps this file too, so the braces make sh read it whole first.
 {
 LICENSE_ID="MPL-2.0"
 HOLDER="The Lemongrass Authors"
-SANKASTEN_LICENSE_ID="Apache-2.0"
-SANKASTEN_HOLDER="The Sankasten Authors"
+id="$LICENSE_ID"
+holder="$HOLDER"
 
 cd "$(dirname "$0")/.."
 
@@ -25,11 +24,6 @@ missing=0
 IFS='
 '
 for file in $(git ls-files -- '*.go' '*.ts' '*.vue' '*.mjs' '*.css' '*.sh'); do
-	case "$file" in
-	sankasten/*) id="$SANKASTEN_LICENSE_ID" holder="$SANKASTEN_HOLDER" ;;
-	*) id="$LICENSE_ID" holder="$HOLDER" ;;
-	esac
-
 	# Only the top of the file counts, so a file that merely mentions the identifier still gets stamped.
 	top=$(head -n 3 "$file")
 	if printf '%s\n' "$top" | grep -q 'SPDX-License-Identifier'; then

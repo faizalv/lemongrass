@@ -12,7 +12,7 @@ import {
   AppIconButton,
   AppInput,
   AppModal
-} from '@sankasten'
+} from '@sankasten/ui'
 import { computed, ref } from 'vue'
 import { gitStateOf, runStash } from '../git'
 import { formatAge } from '../gitTime'

@@ -73,7 +73,7 @@ import type {
   GitConflictStage,
   GitLineRange
 } from '../../../../preload/types'
-import { AppButton, AppIconButton, AppMenuButton, AppModal, type MenuItem } from '@sankasten'
+import { AppButton, AppIconButton, AppMenuButton, AppModal, type MenuItem } from '@sankasten/ui'
 import ConflictIcon from './ConflictIcon.vue'
 import ConflictDock from './ConflictDock.vue'
 import { CONFLICT_ICONS } from '../../conflictIcons'

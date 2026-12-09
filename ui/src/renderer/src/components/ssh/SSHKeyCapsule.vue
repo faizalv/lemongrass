@@ -5,7 +5,7 @@
 // One key as a capsule in the SSH view's mosaic: only its name at rest; clicked open, what uses it,
 // its public key and its actions. The public key is read the first time the capsule opens.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { AppButton, AppCapsule, AppChip, AppIcon } from '@sankasten'
+import { AppButton, AppCapsule, AppChip, AppIcon } from '@sankasten/ui'
 import { describeError } from '../../vaultSession'
 import { serversUsing } from './sshView'
 import type { SSHHostEntry, SSHKey } from '../../../../preload/types'

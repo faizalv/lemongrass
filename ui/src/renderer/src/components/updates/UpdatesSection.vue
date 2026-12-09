@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { AppButton, AppConfirmButton, AppProgressLine } from '@sankasten'
+import { AppButton, AppConfirmButton, AppProgressLine } from '@sankasten/ui'
 import UninstallManual from './UninstallManual.vue'
 import type { UpdateState } from '../../../../preload/types'
 import { updateState as state } from '../../updateState'

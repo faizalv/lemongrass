@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppCodeValue } from '@sankasten'
+import { AppCodeValue } from '@sankasten/ui'
 import type { AuthFact } from '../../../authFacts'
 
 // An authentication card's values as label and value rows. A value typed or sent as written is a

@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { AppButton, AppProgressLine } from '@sankasten'
+import { AppButton, AppProgressLine } from '@sankasten/ui'
 import { formatElapsed } from '../../elapsed'
 import {
   actionLabel,

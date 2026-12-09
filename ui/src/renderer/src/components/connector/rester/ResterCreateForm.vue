@@ -5,7 +5,7 @@
 import { computed, ref, toRef } from 'vue'
 import { vaultSession, describeError, noteResterChange } from '../../../vaultSession'
 import type { VaultRester } from '../../../../../preload/types'
-import { AppButton, AppCheckbox, AppInput } from '@sankasten'
+import { AppButton, AppCheckbox, AppInput } from '@sankasten/ui'
 import { defaultResterAPI } from './resterDraft'
 
 const props = defineProps<{

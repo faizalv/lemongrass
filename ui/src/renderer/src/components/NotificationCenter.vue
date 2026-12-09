@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
-import { AppButton, AppConfirmButton, AppEmptyState } from '@sankasten'
+import { AppButton, AppConfirmButton, AppEmptyState } from '@sankasten/ui'
 import MarkedText from './MarkedText.vue'
 import { ageNow } from '../ageClock'
 import { askState } from '../asks'

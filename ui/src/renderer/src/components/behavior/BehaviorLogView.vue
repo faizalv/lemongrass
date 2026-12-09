@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { AppBanner, AppButton, AppConfirmButton, AppEmptyState, AppSegmented } from '@sankasten'
+import { AppBanner, AppButton, AppConfirmButton, AppEmptyState, AppSegmented } from '@sankasten/ui'
 import type { BehaviorSummary } from '../../../../preload/types'
 import { behaviorLog, clearBehaviorLog, loadBehaviorLog } from '../../behaviorLog'
 import { behaviorIcon } from '../../icons'

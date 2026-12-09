@@ -6,7 +6,7 @@
 // then Paste, Reload, the view and the root toggle, and Close alone at the right edge. Root mode
 // colors only the banner below, never the navbar.
 import { computed, ref, watch } from 'vue'
-import { AppIconButton, AppInput, AppSwitcher } from '@sankasten'
+import { AppIconButton, AppInput, AppSwitcher } from '@sankasten/ui'
 import TabIcon from '../../TabIcon.vue'
 import { FILES_PATHS, shapesOf } from './drawerIcons'
 import {

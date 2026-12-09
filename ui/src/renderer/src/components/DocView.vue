@@ -17,7 +17,7 @@ import {
 } from '../workspace'
 import { canOpenBiblioMedia } from '../galleryRouting'
 import type { WorkspaceTab } from '../../../preload/types'
-import { AppEmptyState } from '@sankasten'
+import { AppEmptyState } from '@sankasten/ui'
 
 type DocTab = Extract<WorkspaceTab, { kind: 'doc' }>
 

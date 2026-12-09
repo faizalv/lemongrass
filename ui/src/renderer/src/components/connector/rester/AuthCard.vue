@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { ref, useId } from 'vue'
-import { AppButton, AppChip, AppIconButton, AppInfoPopover } from '@sankasten'
+import { AppButton, AppChip, AppIconButton, AppInfoPopover } from '@sankasten/ui'
 import ChannelTypeIcon from '../ChannelTypeIcon.vue'
 
 // One login setup as a card: what it signs in to and whether it is on, its values at rest (the

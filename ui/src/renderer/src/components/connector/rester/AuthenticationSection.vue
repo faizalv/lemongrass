@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { ref, useId } from 'vue'
-import { AppIconButton, AppInfoPopover } from '@sankasten'
+import { AppIconButton, AppInfoPopover } from '@sankasten/ui'
 import type { CommitRester } from './resterDraft'
 import type { VaultRester } from '../../../../../preload/types'
 import ApiSection from './ApiSection.vue'

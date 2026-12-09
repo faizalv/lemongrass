@@ -15,7 +15,7 @@ import {
   AppModal,
   AppSegmented,
   AppConfirmButton
-} from '@sankasten'
+} from '@sankasten/ui'
 import FieldRows from './FieldRows.vue'
 import {
   effectiveUser,

@@ -7,7 +7,7 @@ import { describeError, noteResterChange, vaultSession } from '../../../vaultSes
 import type { VaultResterSummary } from '../../../../../preload/types'
 import { environmentHueStyle } from '../../../environmentHue'
 import { matchesQuery, previewAddress, resterDomains } from '../listFilter'
-import { AppButton, AppChip, AppConfirmButton, AppEmptyState, AppInput } from '@sankasten'
+import { AppButton, AppChip, AppConfirmButton, AppEmptyState, AppInput } from '@sankasten/ui'
 import ResterCreateForm from './ResterCreateForm.vue'
 import ResterDetail from './ResterDetail.vue'
 

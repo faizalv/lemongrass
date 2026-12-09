@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AppButton, AppEmptyState, AppIconButton, AppSwitcher, AppTextarea } from '@sankasten'
+import { AppButton, AppEmptyState, AppIconButton, AppSwitcher, AppTextarea } from '@sankasten/ui'
 import {
   chatOf,
   markChatSeen,

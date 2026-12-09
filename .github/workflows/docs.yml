@@ -7,10 +7,8 @@ name: Docs
 on:
   push:
     branches: [main]
-    # The site's theme imports Sankasten's tokens, so a token change restyles it.
     paths:
       - 'docs/**'
-      - 'sankasten/src/styles/tokens.css'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
