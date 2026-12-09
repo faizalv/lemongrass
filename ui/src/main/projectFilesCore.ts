@@ -20,7 +20,7 @@ import {
 import { lstat, opendir, readdir, stat } from 'fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'path'
 import type { RunResult } from './gitRun'
-import { imageMimeOf, mediaKindOf, videoMimeOf } from '../preload/mediaKinds.ts'
+import { imageMimeOf, isTextImage, mediaKindOf, videoMimeOf } from '../preload/mediaKinds.ts'
 import type {
   MediaItem,
   ProjectEntry,
@@ -265,7 +265,8 @@ export function readProjectFile(root: string, relPath: string): ProjectFileResul
   try {
     const info = statSync(target)
     if (!info.isFile()) return null
-    if (imageMimeOf(target)) return { kind: 'image', modifiedMs: info.mtimeMs }
+    if (imageMimeOf(target) && !isTextImage(target))
+      return { kind: 'image', modifiedMs: info.mtimeMs }
     if (videoMimeOf(target)) return { kind: 'video', modifiedMs: info.mtimeMs }
     const head = Buffer.alloc(Math.min(info.size, BINARY_SNIFF_BYTES))
     const fd = openSync(target, 'r')

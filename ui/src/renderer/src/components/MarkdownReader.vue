@@ -5,6 +5,7 @@
 import { onMounted, ref, watch } from 'vue'
 import { classifyReaderLink, headingAnchor, MERMAID_BLOCK } from '../readerMarkdown'
 import { appearance } from '../appearance'
+import { syncImageBackdrops } from '../vImageBackdrop'
 
 // Rendered markdown shown read-only, shared by biblio docs and project files. `docPath` is relative
 // to the root that `open` resolves paths against: biblio/ for a doc, the project for a file.
@@ -42,8 +43,14 @@ function drawDiagrams(): void {
   })
 }
 
+function syncImages(): void {
+  if (reader.value) syncImageBackdrops(reader.value)
+}
+
 onMounted(drawDiagrams)
+onMounted(syncImages)
 watch(() => props.html, drawDiagrams, { flush: 'post' })
+watch(() => props.html, syncImages, { flush: 'post' })
 watch(() => appearance.scheme, drawDiagrams, { flush: 'post' })
 
 function scrollToAnchor(anchor: string): void {

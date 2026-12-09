@@ -35,6 +35,7 @@ import {
   isMediaPath,
   mediaDirOf,
   newestGalleryTab,
+  opensAsSource,
   nextGallerySeq,
   retargetGalleryTab,
   type GalleryRoot
@@ -946,7 +947,7 @@ export function openSearchHit(
 ): void {
   if (projectPath.startsWith('biblio/')) {
     const path = projectPath.slice('biblio/'.length)
-    if (canOpenBiblioMedia(path)) {
+    if (canOpenBiblioMedia(path) && !opensAsSource('biblio', path, options.line)) {
       openGallery(project, 'biblio', path, options.split)
       return
     }
@@ -959,7 +960,7 @@ export function openSearchHit(
     )
     return
   }
-  if (isMediaPath(projectPath)) {
+  if (isMediaPath(projectPath) && !opensAsSource('project', projectPath, options.line)) {
     openGallery(project, 'project', projectPath, options.split)
     return
   }

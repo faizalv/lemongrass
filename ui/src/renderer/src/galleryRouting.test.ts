@@ -11,6 +11,7 @@ import {
   mediaUrlFor,
   newestGalleryTab,
   nextGallerySeq,
+  opensAsSource,
   resolveAfterRefresh,
   retargetGalleryTab,
   stepMediaIndex,
@@ -40,6 +41,14 @@ test('mediaKindOf reads the extension like path.extname on either separator', ()
   assert.equal(mediaKindOf('shots.png/readme'), null)
   assert.equal(mediaKindOf('C:\\shots\\a.png'), 'image')
   assert.equal(mediaKindOf('shots.v2\\notes'), null)
+})
+
+test('opensAsSource sends only a line inside an SVG to its source', () => {
+  assert.equal(opensAsSource('project', 'icons/logo.svg', 12), true)
+  assert.equal(opensAsSource('project', 'icons/logo.svg'), false)
+  assert.equal(opensAsSource('project', 'shots/a.png', 12), false)
+  assert.equal(opensAsSource('biblio', 'scratchpad/t/flow.svg', 3), true)
+  assert.equal(opensAsSource('biblio', 'books/guide/flow.svg', 3), false)
 })
 
 test('canOpenBiblioMedia allows images across tiers and videos only in scratchpad or toolbox', () => {

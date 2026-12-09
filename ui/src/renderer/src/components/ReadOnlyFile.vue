@@ -41,7 +41,7 @@ const emit = defineEmits<{
     @revealed="emit('revealed', $event)"
   />
   <div v-else-if="entry.kind === 'image'" class="file-media">
-    <img :src="mediaSrc" :alt="alt" />
+    <img v-image-backdrop :src="mediaSrc" :alt="alt" />
   </div>
   <AppEmptyState
     v-else-if="entry.kind === 'video' && failedSrc === mediaSrc"

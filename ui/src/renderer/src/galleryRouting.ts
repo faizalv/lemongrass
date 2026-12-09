@@ -4,7 +4,7 @@
 // Pure helpers for the folder media gallery tab, kept free of Vue and Electron imports so
 // node --test can run them straight from source.
 
-import { mediaKindOf, type MediaKind } from '../../preload/mediaKinds.ts'
+import { isTextImage, mediaKindOf, type MediaKind } from '../../preload/mediaKinds.ts'
 
 export { mediaKindOf, type MediaKind }
 
@@ -33,6 +33,13 @@ export function canOpenBiblioMedia(path: string): boolean {
   const tier = path.split('/')[0]
   if (tier === 'threads') return false
   return kind === 'image' || BIBLIO_VIDEO_TIERS.has(tier)
+}
+
+// A search hit or terminal link that names a line inside an SVG points at its source, so it opens
+// as text instead of in the gallery. Under biblio/ only the tiers that open any file can show it.
+export function opensAsSource(root: GalleryRoot, path: string, line?: number): boolean {
+  if (!line || !isTextImage(path)) return false
+  return root === 'project' || BIBLIO_VIDEO_TIERS.has(path.split('/')[0])
 }
 
 export function mediaDirOf(path: string): string {

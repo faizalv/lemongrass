@@ -25,7 +25,7 @@ import { watchTree, type TreeWatch } from './biblioWatch'
 import { isBiblioCategory } from './biblioGuard'
 import { listBiblioMedia } from './biblioMedia'
 import { copyEntries, moveEntries, resolveEntries, toRelative } from './projectFilesCore'
-import { imageMimeOf, videoMimeOf } from '../preload/mediaKinds'
+import { imageMimeOf, isTextImage, videoMimeOf } from '../preload/mediaKinds'
 import { mediaResponse } from './mediaFile'
 import type { BiblioOpsResult, MediaItem } from '../preload/types'
 
@@ -398,7 +398,8 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
         if (!target || !ANY_FILE_TIERS.has(relative(root, target).split(sep)[0])) return null
         const stats = statSync(target)
         if (!stats.isFile()) return null
-        if (imageMimeOf(target)) return { kind: 'image', modifiedMs: stats.mtimeMs }
+        if (imageMimeOf(target) && !isTextImage(target))
+          return { kind: 'image', modifiedMs: stats.mtimeMs }
         if (videoMimeOf(target)) return { kind: 'video', modifiedMs: stats.mtimeMs }
         const head = Buffer.alloc(Math.min(stats.size, BINARY_SNIFF_BYTES))
         const fd = openSync(target, 'r')

@@ -2,11 +2,13 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import type { vTip } from '@sankasten/ui'
+import type { vImageBackdrop } from './vImageBackdrop'
 
-// Types v-tip in every template; main.ts registers it on the app.
+// Types v-tip and v-image-backdrop in every template; main.ts registers them on the app.
 declare module 'vue' {
   interface GlobalDirectives {
     vTip: typeof vTip
+    vImageBackdrop: typeof vImageBackdrop
   }
 }
 

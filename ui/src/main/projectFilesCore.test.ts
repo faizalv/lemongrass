@@ -202,7 +202,7 @@ test('read kinds', () => {
   assert.equal(readProjectFile(root, 'c.png')?.kind, 'image')
   assert.equal(imagePath(root, 'c.png'), join(root, 'c.png'))
   assert.equal(imagePath(root, 'a.txt'), null)
-  assert.equal(readProjectFile(root, 'd.svg')?.kind, 'image')
+  assert.deepEqual(readProjectFile(root, 'd.svg'), { kind: 'text', text: '<svg/>' })
   assert.equal(imagePath(root, 'd.svg'), join(root, 'd.svg'))
   writeFileSync(join(root, 'big.txt'), 'x'.repeat(2 * 1024 * 1024 + 1))
   assert.deepEqual(readProjectFile(root, 'big.txt'), { kind: 'tooLarge' })

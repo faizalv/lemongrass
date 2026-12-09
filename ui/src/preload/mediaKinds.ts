@@ -39,6 +39,11 @@ export function videoMimeOf(path: string): string | undefined {
   return VIDEO_MIME[extensionOf(path)]
 }
 
+// SVG is text, so a file read returns its source; only the gallery and the image schemes draw it.
+export function isTextImage(path: string): boolean {
+  return extensionOf(path) === '.svg'
+}
+
 export function mediaKindOf(path: string): MediaKind | null {
   if (imageMimeOf(path)) return 'image'
   if (videoMimeOf(path)) return 'video'

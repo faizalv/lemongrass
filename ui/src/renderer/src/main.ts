@@ -19,11 +19,12 @@ import { applyInitialTheme, loadAppearance } from './appearance'
 import { installSelectAll } from './selectAll'
 import { startTabStates } from './tabStates'
 import { startTabTools } from './tabTools'
+import { vImageBackdrop } from './vImageBackdrop'
 
 applyInitialTheme()
 installSelectAll()
 startTabStates()
 startTabTools()
 void loadAppearance()
-// v-tip is global, since plain elements across every screen carry a tooltip.
-createApp(App).directive('tip', vTip).mount('#app')
+// v-tip and v-image-backdrop are global, since tooltips and images appear across every screen.
+createApp(App).directive('tip', vTip).directive('image-backdrop', vImageBackdrop).mount('#app')

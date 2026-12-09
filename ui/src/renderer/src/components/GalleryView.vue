@@ -6,6 +6,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AppEmptyState, AppIconButton, vTip, vWheelScrollX } from '@sankasten/ui'
 import { mediaUrlFor, resolveAfterRefresh, stepMediaIndex } from '../galleryRouting'
 import { FIT_VIEW, isFit, wheelFactor, zoomAt, type ZoomView } from '../galleryZoom'
+import { isTextImage } from '../../../preload/mediaKinds'
 import { galleryFocus, setGalleryPath, type ProjectRef } from '../workspace'
 import type { MediaItem, WorkspaceTab } from '../../../preload/types'
 
@@ -20,6 +21,8 @@ const rootEl = ref<HTMLElement | null>(null)
 const stripEl = ref<HTMLElement | null>(null)
 const stageImg = ref<HTMLImageElement | null>(null)
 const view = ref<ZoomView>({ ...FIT_VIEW })
+// Width over height of the shown SVG, read once it loads, so it can be sized to fill the stage.
+const vectorRatio = ref(1)
 // The pointer that is panning a zoomed image and where it was last seen.
 const pan = ref<{ id: number; x: number; y: number } | null>(null)
 const items = ref<MediaItem[]>([])
@@ -40,8 +43,8 @@ const dirLabel = computed(() => {
   return props.tab.dir || '.'
 })
 
-// An SVG has no fixed pixel size, so it is drawn to fill the stage instead of at a 300x150 default.
-const currentIsSvg = computed(() => /\.svg$/i.test(currentItem.value?.path ?? ''))
+// An SVG has no fixed pixel size, so it is sized to fill the stage instead of its own small size.
+const currentIsSvg = computed(() => isTextImage(currentItem.value?.path ?? ''))
 
 const currentSrc = computed(() => {
   const item = currentItem.value
@@ -67,8 +70,20 @@ const zoomed = computed(() => view.value.scale > 1)
 
 const stageImgStyle = computed(() => {
   const { scale, x, y } = view.value
-  return isFit(view.value) ? undefined : { transform: `translate(${x}px, ${y}px) scale(${scale})` }
+  return {
+    ...(currentIsSvg.value ? { '--vector-ratio': String(vectorRatio.value) } : {}),
+    ...(isFit(view.value) ? {} : { transform: `translate(${x}px, ${y}px) scale(${scale})` })
+  }
 })
+
+// Chromium reports an SVG with only a viewBox as 300 wide with the viewBox's proportions, so the
+// natural size always carries the right ratio.
+function onStageImgLoad(event: Event): void {
+  const img = event.currentTarget as HTMLImageElement
+  if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+    vectorRatio.value = img.naturalWidth / img.naturalHeight
+  }
+}
 
 function resetZoom(): void {
   view.value = { ...FIT_VIEW }
@@ -264,6 +279,7 @@ onBeforeUnmount(() => {
         v-else-if="currentItem.kind === 'image'"
         ref="stageImg"
         :key="currentSrc"
+        v-image-backdrop
         :class="{ vector: currentIsSvg, zoomed, panning: pan !== null }"
         :style="stageImgStyle"
         :src="currentSrc"
@@ -274,6 +290,7 @@ onBeforeUnmount(() => {
         @pointerup="onImgPointerUp"
         @pointercancel="onImgPointerUp"
         @dblclick="resetZoom"
+        @load="onStageImgLoad"
       />
       <AppEmptyState
         v-else-if="failedSrc === currentSrc"
@@ -305,6 +322,7 @@ onBeforeUnmount(() => {
       >
         <img
           v-if="item.kind === 'image'"
+          v-image-backdrop
           :src="thumbSrc(item)"
           :alt="item.name"
           loading="lazy"
@@ -402,6 +420,7 @@ onBeforeUnmount(() => {
 .gallery-stage {
   flex: 1;
   min-height: 0;
+  container-type: size;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -417,9 +436,12 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
 }
 
+/* Sized to the SVG's own proportions rather than filled with object-fit, so the transparency
+   backdrop covers the drawing and not the empty stage around it. */
 .gallery-stage img.vector {
-  width: 100%;
-  height: 100%;
+  width: min(100cqw, 100cqh * var(--vector-ratio, 1));
+  height: auto;
+  aspect-ratio: var(--vector-ratio, 1);
 }
 
 .gallery-stage img.zoomed {
