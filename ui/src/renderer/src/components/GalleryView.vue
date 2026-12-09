@@ -5,6 +5,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AppEmptyState, AppIconButton, vTip, vWheelScrollX } from '@sankasten/ui'
 import { mediaUrlFor, resolveAfterRefresh, stepMediaIndex } from '../galleryRouting'
+import { FIT_VIEW, isFit, wheelFactor, zoomAt, type ZoomView } from '../galleryZoom'
 import { galleryFocus, setGalleryPath, type ProjectRef } from '../workspace'
 import type { MediaItem, WorkspaceTab } from '../../../preload/types'
 
@@ -17,6 +18,10 @@ const props = defineProps<{
 
 const rootEl = ref<HTMLElement | null>(null)
 const stripEl = ref<HTMLElement | null>(null)
+const stageImg = ref<HTMLImageElement | null>(null)
+const view = ref<ZoomView>({ ...FIT_VIEW })
+// The pointer that is panning a zoomed image and where it was last seen.
+const pan = ref<{ id: number; x: number; y: number } | null>(null)
 const items = ref<MediaItem[]>([])
 const loading = ref(true)
 // Video decode failure is tracked per URL so a rewritten file with a fresh mtime retries cleanly.
@@ -51,6 +56,62 @@ function thumbSrc(item: MediaItem): string {
 watch(currentSrc, () => {
   failedSrc.value = ''
 })
+
+// A rewritten file keeps the zoom it was looked at with; another file starts at fit.
+watch(
+  () => props.tab.path,
+  () => resetZoom()
+)
+
+const zoomed = computed(() => view.value.scale > 1)
+
+const stageImgStyle = computed(() => {
+  const { scale, x, y } = view.value
+  return isFit(view.value) ? undefined : { transform: `translate(${x}px, ${y}px) scale(${scale})` }
+})
+
+function resetZoom(): void {
+  view.value = { ...FIT_VIEW }
+  pan.value = null
+}
+
+// A trackpad pinch arrives as a wheel event with ctrlKey set, so it zooms the image too instead of
+// the whole app while the pointer is over the stage.
+function onStageWheel(event: WheelEvent): void {
+  const img = stageImg.value
+  if (currentItem.value?.kind !== 'image' || !img) return
+  event.preventDefault()
+  const rect = img.getBoundingClientRect()
+  const centerX = rect.left + rect.width / 2 - view.value.x
+  const centerY = rect.top + rect.height / 2 - view.value.y
+  view.value = zoomAt(
+    view.value,
+    wheelFactor(event.deltaY, event.deltaMode),
+    event.clientX - centerX,
+    event.clientY - centerY
+  )
+}
+
+function onImgPointerDown(event: PointerEvent): void {
+  if (!zoomed.value || event.button !== 0) return
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  pan.value = { id: event.pointerId, x: event.clientX, y: event.clientY }
+}
+
+function onImgPointerMove(event: PointerEvent): void {
+  const current = pan.value
+  if (!current || current.id !== event.pointerId) return
+  view.value = {
+    ...view.value,
+    x: view.value.x + event.clientX - current.x,
+    y: view.value.y + event.clientY - current.y
+  }
+  pan.value = { id: current.id, x: event.clientX, y: event.clientY }
+}
+
+function onImgPointerUp(event: PointerEvent): void {
+  if (pan.value?.id === event.pointerId) pan.value = null
+}
 
 async function loadDirectory(showLoading = false): Promise<void> {
   const seq = ++requestSeq
@@ -191,7 +252,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="gallery-stage">
+    <div class="gallery-stage" @wheel="onStageWheel">
       <AppEmptyState v-if="loading" layout="fill" loading title="Loading..." />
       <AppEmptyState
         v-else-if="!currentItem"
@@ -201,10 +262,18 @@ onBeforeUnmount(() => {
       />
       <img
         v-else-if="currentItem.kind === 'image'"
+        ref="stageImg"
         :key="currentSrc"
-        :class="{ vector: currentIsSvg }"
+        :class="{ vector: currentIsSvg, zoomed, panning: pan !== null }"
+        :style="stageImgStyle"
         :src="currentSrc"
         :alt="currentItem.name"
+        draggable="false"
+        @pointerdown="onImgPointerDown"
+        @pointermove="onImgPointerMove"
+        @pointerup="onImgPointerUp"
+        @pointercancel="onImgPointerUp"
+        @dblclick="resetZoom"
       />
       <AppEmptyState
         v-else-if="failedSrc === currentSrc"
@@ -351,6 +420,14 @@ onBeforeUnmount(() => {
 .gallery-stage img.vector {
   width: 100%;
   height: 100%;
+}
+
+.gallery-stage img.zoomed {
+  cursor: grab;
+}
+
+.gallery-stage img.panning {
+  cursor: grabbing;
 }
 
 .gallery-strip {
