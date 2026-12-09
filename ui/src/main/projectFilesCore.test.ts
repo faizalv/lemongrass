@@ -196,12 +196,14 @@ test('search outside a git repository walks the tree', async () => {
 })
 
 test('read kinds', () => {
-  const root = project({ 'a.txt': 'hello', 'b.bin': 'a\0b', 'c.png': 'x' })
+  const root = project({ 'a.txt': 'hello', 'b.bin': 'a\0b', 'c.png': 'x', 'd.svg': '<svg/>' })
   assert.deepEqual(readProjectFile(root, 'a.txt'), { kind: 'text', text: 'hello' })
   assert.deepEqual(readProjectFile(root, 'b.bin'), { kind: 'binary' })
   assert.equal(readProjectFile(root, 'c.png')?.kind, 'image')
   assert.equal(imagePath(root, 'c.png'), join(root, 'c.png'))
   assert.equal(imagePath(root, 'a.txt'), null)
+  assert.equal(readProjectFile(root, 'd.svg')?.kind, 'image')
+  assert.equal(imagePath(root, 'd.svg'), join(root, 'd.svg'))
   writeFileSync(join(root, 'big.txt'), 'x'.repeat(2 * 1024 * 1024 + 1))
   assert.deepEqual(readProjectFile(root, 'big.txt'), { kind: 'tooLarge' })
 })
@@ -293,6 +295,7 @@ test('listProjectMedia lists images and videos in one folder and skips escapes',
     items.map((item) => ({ name: item.name, path: item.path, kind: item.kind })),
     [
       { name: 'clip.webm', path: 'assets/clip.webm', kind: 'video' },
+      { name: 'icon.svg', path: 'assets/icon.svg', kind: 'image' },
       { name: 'img2.jpeg', path: 'assets/img2.jpeg', kind: 'image' },
       { name: 'img10.png', path: 'assets/img10.png', kind: 'image' }
     ]

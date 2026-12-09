@@ -6,7 +6,8 @@
     "src/renderer/src/**/*.vue",
     "src/preload/*.d.ts",
     "src/preload/types.ts",
-    "src/preload/cacheState.ts"
+    "src/preload/cacheState.ts",
+    "src/preload/mediaKinds.ts"
   ],
   "exclude": [
     "src/renderer/src/**/*.test.ts"

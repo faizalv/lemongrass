@@ -2,13 +2,13 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import { readdirSync, realpathSync, statSync } from 'fs'
-import { extname, join, relative, resolve, sep } from 'path'
+import { join, relative, resolve, sep } from 'path'
 import type { MediaItem } from '../preload/types'
+import { mediaKindOf } from '../preload/mediaKinds.ts'
 
-// Kept free of electron and sibling value imports so node --test can load it straight from source.
+// Kept free of electron and of value imports without a .ts extension, so node --test can load it
+// straight from source.
 
-const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp'])
-const VIDEO_EXTS = new Set(['.mp4', '.webm'])
 const THREADS_DIR = 'threads'
 
 function isInside(root: string, target: string): boolean {
@@ -58,13 +58,8 @@ export function listBiblioMedia(
       if (!info.isFile()) continue
       const tier = relative(biblioRoot, real).split(sep)[0]
       if (tier === THREADS_DIR) continue
-      const ext = extname(real).toLowerCase()
-      const kind = IMAGE_EXTS.has(ext)
-        ? 'image'
-        : VIDEO_EXTS.has(ext) && anyFileTiers.has(tier)
-          ? 'video'
-          : null
-      if (!kind) continue
+      const kind = mediaKindOf(real)
+      if (!kind || (kind === 'video' && !anyFileTiers.has(tier))) continue
       items.push({
         name,
         path: relative(biblioRoot, full).split(sep).join('/'),

@@ -32,6 +32,7 @@ test('lists images and videos in scratchpad including hidden images folders', ()
     items.map((item) => ({ name: item.name, path: item.path, kind: item.kind })),
     [
       { name: 'clip.mp4', path: 'scratchpad/task-a/images/clip.mp4', kind: 'video' },
+      { name: 'icon.svg', path: 'scratchpad/task-a/images/icon.svg', kind: 'image' },
       { name: 'shot2.jpg', path: 'scratchpad/task-a/images/shot2.jpg', kind: 'image' },
       { name: 'shot10.png', path: 'scratchpad/task-a/images/shot10.png', kind: 'image' }
     ]
@@ -43,12 +44,16 @@ test('lists images but skips videos outside scratchpad and toolbox', () => {
   const booksDir = join(root, 'books', 'guide')
   mkdirSync(booksDir, { recursive: true })
   writeFileSync(join(booksDir, 'diagram.webp'), 'x')
+  writeFileSync(join(booksDir, 'flow.svg'), '<svg/>')
   writeFileSync(join(booksDir, 'demo.webm'), 'x')
 
   const items = listBiblioMedia(root, 'books/guide', ANY_FILE_TIERS)
   assert.deepEqual(
     items?.map((item) => ({ name: item.name, kind: item.kind })),
-    [{ name: 'diagram.webp', kind: 'image' }]
+    [
+      { name: 'diagram.webp', kind: 'image' },
+      { name: 'flow.svg', kind: 'image' }
+    ]
   )
 })
 

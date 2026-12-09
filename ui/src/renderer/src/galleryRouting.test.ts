@@ -28,10 +28,18 @@ test('recognizes supported image and video extensions only', () => {
   assert.equal(mediaKindOf('shots/a.gif'), 'image')
   assert.equal(mediaKindOf('clips/demo.mp4'), 'video')
   assert.equal(mediaKindOf('clips/demo.WEBM'), 'video')
-  assert.equal(mediaKindOf('icons/logo.svg'), null)
+  assert.equal(mediaKindOf('icons/logo.svg'), 'image')
+  assert.equal(mediaKindOf('icons/logo.SVG'), 'image')
   assert.equal(mediaKindOf('clips/demo.mov'), null)
   assert.equal(isMediaPath('docs/readme.md'), false)
   assert.equal(isMediaPath('shots/a.jpg'), true)
+})
+
+test('mediaKindOf reads the extension like path.extname on either separator', () => {
+  assert.equal(mediaKindOf('shots/.png'), null)
+  assert.equal(mediaKindOf('shots.png/readme'), null)
+  assert.equal(mediaKindOf('C:\\shots\\a.png'), 'image')
+  assert.equal(mediaKindOf('shots.v2\\notes'), null)
 })
 
 test('canOpenBiblioMedia allows images across tiers and videos only in scratchpad or toolbox', () => {

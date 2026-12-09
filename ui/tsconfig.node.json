@@ -4,6 +4,8 @@
   "exclude": ["src/main/**/*.test.ts"],
   "compilerOptions": {
     "composite": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
     "types": ["electron-vite/node"]
   }
 }

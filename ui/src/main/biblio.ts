@@ -24,13 +24,8 @@ import { byLatestActivity } from './biblioActivity'
 import { watchTree, type TreeWatch } from './biblioWatch'
 import { isBiblioCategory } from './biblioGuard'
 import { listBiblioMedia } from './biblioMedia'
-import {
-  copyEntries,
-  moveEntries,
-  resolveEntries,
-  toRelative,
-  VIDEO_MIME
-} from './projectFilesCore'
+import { copyEntries, moveEntries, resolveEntries, toRelative } from './projectFilesCore'
+import { imageMimeOf, videoMimeOf } from '../preload/mediaKinds'
 import { mediaResponse } from './mediaFile'
 import type { BiblioOpsResult, MediaItem } from '../preload/types'
 
@@ -193,11 +188,6 @@ export function registerBiblioImageScheme(): void {
   ])
 }
 
-function isImageFile(target: string): boolean {
-  const extension = extname(target).toLowerCase()
-  return extension === '.jpeg' || Object.values(IMAGE_EXTENSIONS).includes(extension)
-}
-
 function handleImageRequest(request: Request): Response | Promise<Response> {
   try {
     const params = new URL(request.url).searchParams
@@ -207,15 +197,11 @@ function handleImageRequest(request: Request): Response | Promise<Response> {
     const root = realpathSync(join(projectPath, 'biblio'))
     const target = resolveInBiblio(root, relativePath)
     // Any tier may hold images, since read-only docs in books, laws and handovers render them too.
-    if (!target || !isImageFile(target)) return new Response(null, { status: 403 })
+    if (!target || !imageMimeOf(target)) return new Response(null, { status: 403 })
     return net.fetch(pathToFileURL(realpathSync(target)).toString())
   } catch {
     return new Response(null, { status: 404 })
   }
-}
-
-function videoMime(target: string): string | undefined {
-  return VIDEO_MIME[extname(target).toLowerCase()]
 }
 
 // Serves a video from the tiers biblio:readFile opens a non-markdown file from.
@@ -228,7 +214,7 @@ async function handleMediaRequest(request: Request): Promise<Response> {
     const root = realpathSync(join(projectPath, 'biblio'))
     const resolved = resolveInBiblio(root, relativePath)
     const target = resolved ? realpathSync(resolved) : null
-    const mime = target ? videoMime(target) : undefined
+    const mime = target ? videoMimeOf(target) : undefined
     if (!target || !mime || !ANY_FILE_TIERS.has(relative(root, target).split(sep)[0]))
       return new Response(null, { status: 403 })
     return await mediaResponse(target, mime, request.headers.get('range'))
@@ -412,8 +398,8 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
         if (!target || !ANY_FILE_TIERS.has(relative(root, target).split(sep)[0])) return null
         const stats = statSync(target)
         if (!stats.isFile()) return null
-        if (isImageFile(target)) return { kind: 'image', modifiedMs: stats.mtimeMs }
-        if (videoMime(target)) return { kind: 'video', modifiedMs: stats.mtimeMs }
+        if (imageMimeOf(target)) return { kind: 'image', modifiedMs: stats.mtimeMs }
+        if (videoMimeOf(target)) return { kind: 'video', modifiedMs: stats.mtimeMs }
         const head = Buffer.alloc(Math.min(stats.size, BINARY_SNIFF_BYTES))
         const fd = openSync(target, 'r')
         try {

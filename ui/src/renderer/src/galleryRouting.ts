@@ -4,8 +4,11 @@
 // Pure helpers for the folder media gallery tab, kept free of Vue and Electron imports so
 // node --test can run them straight from source.
 
+import { mediaKindOf, type MediaKind } from '../../preload/mediaKinds.ts'
+
+export { mediaKindOf, type MediaKind }
+
 export type GalleryRoot = 'biblio' | 'project'
-export type MediaKind = 'image' | 'video'
 
 export interface GalleryTabLike {
   id: string
@@ -17,15 +20,7 @@ export interface GalleryTabLike {
   projectId?: string
 }
 
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i
-const VIDEO_EXT = /\.(mp4|webm)$/i
 const BIBLIO_VIDEO_TIERS = new Set(['scratchpad', 'toolbox'])
-
-export function mediaKindOf(path: string): MediaKind | null {
-  if (IMAGE_EXT.test(path)) return 'image'
-  if (VIDEO_EXT.test(path)) return 'video'
-  return null
-}
 
 export function isMediaPath(path: string): boolean {
   return mediaKindOf(path) !== null

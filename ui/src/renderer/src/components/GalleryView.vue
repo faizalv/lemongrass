@@ -35,6 +35,9 @@ const dirLabel = computed(() => {
   return props.tab.dir || '.'
 })
 
+// An SVG has no fixed pixel size, so it is drawn to fill the stage instead of at a 300x150 default.
+const currentIsSvg = computed(() => /\.svg$/i.test(currentItem.value?.path ?? ''))
+
 const currentSrc = computed(() => {
   const item = currentItem.value
   if (!item) return ''
@@ -199,6 +202,7 @@ onBeforeUnmount(() => {
       <img
         v-else-if="currentItem.kind === 'image'"
         :key="currentSrc"
+        :class="{ vector: currentIsSvg }"
         :src="currentSrc"
         :alt="currentItem.name"
       />
@@ -342,6 +346,11 @@ onBeforeUnmount(() => {
   max-height: 100%;
   object-fit: contain;
   border-radius: var(--radius-sm);
+}
+
+.gallery-stage img.vector {
+  width: 100%;
+  height: 100%;
 }
 
 .gallery-strip {

@@ -3,7 +3,6 @@
 
 import { ipcMain, net, protocol, shell, WebContents } from 'electron'
 import { realpathSync, watch, type FSWatcher } from 'fs'
-import { extname } from 'path'
 import { pathToFileURL } from 'url'
 import { readEnv, run } from './gitRun'
 import { grepProject } from './projectGrep'
@@ -25,9 +24,9 @@ import {
   resolveReal,
   searchProject,
   toRelative,
-  VIDEO_MIME,
   type ProjectGit
 } from './projectFilesCore'
+import { videoMimeOf } from '../preload/mediaKinds'
 import { mediaResponse } from './mediaFile'
 import type {
   MediaItem,
@@ -149,12 +148,8 @@ function handleProjectFileRequest(request: Request): Response | Promise<Response
     const root = realRoot(projectPath)
     if (!root) return new Response(null, { status: 403 })
     const video = mediaPath(root, relPath)
-    if (video)
-      return mediaResponse(
-        video,
-        VIDEO_MIME[extname(video).toLowerCase()],
-        request.headers.get('range')
-      )
+    const videoMime = video ? videoMimeOf(video) : undefined
+    if (video && videoMime) return mediaResponse(video, videoMime, request.headers.get('range'))
     const target = imagePath(root, relPath)
     if (!target) return new Response(null, { status: 403 })
     return net.fetch(pathToFileURL(target).toString())

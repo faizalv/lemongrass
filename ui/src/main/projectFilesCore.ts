@@ -20,6 +20,7 @@ import {
 import { lstat, opendir, readdir, stat } from 'fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'path'
 import type { RunResult } from './gitRun'
+import { imageMimeOf, mediaKindOf, videoMimeOf } from '../preload/mediaKinds.ts'
 import type {
   MediaItem,
   ProjectEntry,
@@ -31,8 +32,8 @@ import type {
   ProjectSearchResult
 } from '../preload/types'
 
-// Kept free of electron and sibling value imports so node --test can load it straight from
-// source; the IPC, shell and watcher side lives in projectFiles.ts.
+// Kept free of electron and of value imports without a .ts extension, so node --test can load it
+// straight from source; the IPC, shell and watcher side lives in projectFiles.ts.
 
 // Runs read-only git in the project root; input goes to stdin.
 export type ProjectGit = (args: string[], input?: string) => Promise<RunResult>
@@ -43,18 +44,6 @@ const HIDDEN_ROOT_NAMES = new Set(['.git', 'biblio'])
 
 export const MAX_TEXT_BYTES = 2 * 1024 * 1024
 const BINARY_SNIFF_BYTES = 8 * 1024
-export const IMAGE_MIME: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp'
-}
-// Only what Chromium's player decodes, so a video kind never opens a player that cannot play it.
-export const VIDEO_MIME: Record<string, string> = {
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm'
-}
 export const SEARCH_MAX_MATCHES = 2000
 export const SEARCH_MAX_WALK = 100_000
 
@@ -257,8 +246,7 @@ export function listProjectMedia(root: string, relDir: string): MediaItem[] | nu
         continue
       }
       if (!info.isFile()) continue
-      const ext = extname(real).toLowerCase()
-      const kind = IMAGE_MIME[ext] ? 'image' : VIDEO_MIME[ext] ? 'video' : null
+      const kind = mediaKindOf(real)
       if (!kind) continue
       items.push({ name, path: rel, kind, modifiedMs: info.mtimeMs })
     }
@@ -277,10 +265,8 @@ export function readProjectFile(root: string, relPath: string): ProjectFileResul
   try {
     const info = statSync(target)
     if (!info.isFile()) return null
-    if (IMAGE_MIME[extname(target).toLowerCase()])
-      return { kind: 'image', modifiedMs: info.mtimeMs }
-    if (VIDEO_MIME[extname(target).toLowerCase()])
-      return { kind: 'video', modifiedMs: info.mtimeMs }
+    if (imageMimeOf(target)) return { kind: 'image', modifiedMs: info.mtimeMs }
+    if (videoMimeOf(target)) return { kind: 'video', modifiedMs: info.mtimeMs }
     const head = Buffer.alloc(Math.min(info.size, BINARY_SNIFF_BYTES))
     const fd = openSync(target, 'r')
     try {
@@ -304,7 +290,7 @@ export function readProjectFile(root: string, relPath: string): ProjectFileResul
 // The absolute path of an image the project-file:// scheme may serve, or null.
 export function imagePath(root: string, relPath: string): string | null {
   const target = resolveReal(root, relPath)
-  if (!target || !IMAGE_MIME[extname(target).toLowerCase()]) return null
+  if (!target || !imageMimeOf(target)) return null
   try {
     return statSync(target).isFile() ? target : null
   } catch {
@@ -315,7 +301,7 @@ export function imagePath(root: string, relPath: string): string | null {
 // The absolute path of a video the project-file:// scheme may serve, or null.
 export function mediaPath(root: string, relPath: string): string | null {
   const target = resolveReal(root, relPath)
-  if (!target || !VIDEO_MIME[extname(target).toLowerCase()]) return null
+  if (!target || !videoMimeOf(target)) return null
   try {
     return statSync(target).isFile() ? target : null
   } catch {
