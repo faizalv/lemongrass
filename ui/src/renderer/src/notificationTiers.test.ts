@@ -5,10 +5,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { NoticeEvent } from '../../preload/types.ts'
 import {
+  BELL_REARM_MS,
   BRIEF_PULSE_MS,
   mailboxTargetForNotice,
   noticePulseTier,
+  resolveBellPulse,
   resolveHeaderPulse,
+  type BellPulseInputs,
   type HeaderPulseInputs
 } from './notificationTiers.ts'
 
@@ -104,4 +107,54 @@ test('mailboxTargetForNotice maps Mailbox events to click-through navigation tar
   )
   assert.equal(mailboxTargetForNotice({ event: 'popup', subject: 'x', detail: 'y' }), null)
   assert.equal(mailboxTargetForNotice({ event: 'git-failed', subject: 'x', detail: 'push' }), null)
+})
+
+function bellInputs(overrides: Partial<BellPulseInputs> = {}): BellPulseInputs {
+  return {
+    attentionKeys: [],
+    seenKeys: new Set(),
+    closedAt: null,
+    centerOpen: false,
+    now: 1_000_000,
+    ...overrides
+  }
+}
+
+test('resolveBellPulse pulses for unseen attention and stops while the center is open', () => {
+  assert.equal(resolveBellPulse(bellInputs()), false)
+  assert.equal(resolveBellPulse(bellInputs({ attentionKeys: ['notice:a:1'] })), true)
+  assert.equal(resolveBellPulse(bellInputs({ attentionKeys: ['ask:7'], centerOpen: true })), false)
+})
+
+test('resolveBellPulse stays quiet for seen items and pulses at once for a new one', () => {
+  const now = 1_000_000
+  const seen = bellInputs({
+    attentionKeys: ['notice:a:1'],
+    seenKeys: new Set(['notice:a:1']),
+    closedAt: now - 5 * BELL_REARM_MS,
+    now
+  })
+  // A seen reminder or mail never re-arms on time alone.
+  assert.equal(resolveBellPulse(seen), false)
+  assert.equal(resolveBellPulse({ ...seen, attentionKeys: ['notice:a:1', 'approval:r2'] }), true)
+})
+
+test('resolveBellPulse re-arms a seen important request after BELL_REARM_MS', () => {
+  const closedAt = 1_000_000
+  const inputs = bellInputs({
+    attentionKeys: ['ask:7', 'notice:a:1'],
+    seenKeys: new Set(['ask:7', 'notice:a:1']),
+    closedAt
+  })
+  assert.equal(resolveBellPulse({ ...inputs, now: closedAt + BELL_REARM_MS - 1 }), false)
+  assert.equal(resolveBellPulse({ ...inputs, now: closedAt + BELL_REARM_MS }), true)
+  // Once the important request is answered, the remaining seen reminder stays quiet.
+  assert.equal(
+    resolveBellPulse({
+      ...inputs,
+      attentionKeys: ['notice:a:1'],
+      now: closedAt + 2 * BELL_REARM_MS
+    }),
+    false
+  )
 })

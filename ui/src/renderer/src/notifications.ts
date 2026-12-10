@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
 import type {
   Ask,
   DepsState,
@@ -27,9 +27,11 @@ import { cleanTitle, tabParts, type NamePart } from './tabNames'
 import { closeReminderFor, idleTaskReminderFor, largeIdleReminderFor } from './closeReminder'
 import { mailboxStatus, noteMailboxNoticeArrived, openMailboxModal } from './mailboxStatus'
 import {
+  BELL_REARM_MS,
   BRIEF_PULSE_MS,
   mailboxTargetForNotice,
   noticePulseTier,
+  resolveBellPulse,
   resolveHeaderPulse,
   type HeaderPulseTier
 } from './notificationTiers'
@@ -596,6 +598,53 @@ export function attentionWaiting(): boolean {
   return center.items.some((item) => !item.read && ATTENTION_EVENTS.has(item.event))
 }
 
+// What the human saw when the center last closed, and a clock that ticks once BELL_REARM_MS later
+// so a still unanswered important request pulses the bell again.
+export const bellPulse = reactive({
+  seenKeys: new Set<string>(),
+  closedAt: null as number | null,
+  clock: Date.now()
+})
+
+let bellRearmTimer: ReturnType<typeof setTimeout> | undefined
+
+// One key per waiting item that colors the badge amber. A repeated notice gets a new createdAt,
+// so it counts as new. Asks are keyed by id while the vault is unlocked, by the newest id otherwise.
+function attentionKeys(): string[] {
+  const keys: string[] = []
+  const asks = center.asks.filter((ask) => ask.state === 'waiting')
+  if (vaultSession.unlocked && asks.length > 0) for (const ask of asks) keys.push(`ask:${ask.id}`)
+  else if (askState.count.waiting > 0) keys.push(`ask:${askState.count.newestId}`)
+  for (const pending of approvals.pending) keys.push(`approval:${pending.requestId}`)
+  for (const item of center.items) {
+    if (!item.read && ATTENTION_EVENTS.has(item.event)) {
+      keys.push(`notice:${item.id}:${item.createdAt}`)
+    }
+  }
+  return keys
+}
+
+export function bellPulsing(): boolean {
+  return resolveBellPulse({
+    attentionKeys: attentionKeys(),
+    seenKeys: bellPulse.seenKeys,
+    closedAt: bellPulse.closedAt,
+    centerOpen: center.open,
+    now: bellPulse.clock
+  })
+}
+
+function onCenterClosed(): void {
+  const now = Date.now()
+  bellPulse.seenKeys = new Set(attentionKeys())
+  bellPulse.closedAt = now
+  bellPulse.clock = now
+  clearTimeout(bellRearmTimer)
+  bellRearmTimer = setTimeout(() => {
+    bellPulse.clock = Date.now()
+  }, BELL_REARM_MS)
+}
+
 async function pollTabs(): Promise<void> {
   const now = Date.now()
   const seen = new Set<string>()
@@ -663,6 +712,12 @@ function syncNoticeItems(items: Notice[], initial: boolean): void {
 export function startNotificationFeed(): void {
   if (started) return
   started = true
+  watch(
+    () => center.open,
+    (open, wasOpen) => {
+      if (wasOpen && !open) onCenterClosed()
+    }
+  )
   loadProjects()
   window.api.notifications
     .list()

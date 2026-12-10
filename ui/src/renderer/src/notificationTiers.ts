@@ -49,6 +49,38 @@ export function resolveHeaderPulse(inputs: HeaderPulseInputs): HeaderPulseTier {
   return 'none'
 }
 
+// How long an important request may wait unanswered after the human last looked at the center
+// before the bell pulses again.
+export const BELL_REARM_MS = 60_000
+
+// Attention keys are `<kind>:<id>`. Kinds listed here block an agent until answered, so their
+// bell pulse comes back after BELL_REARM_MS; other kinds stay acknowledged until a new one arrives.
+const IMPORTANT_KINDS = new Set(['ask', 'approval'])
+
+export function isImportantKey(key: string): boolean {
+  return IMPORTANT_KINDS.has(key.slice(0, key.indexOf(':')))
+}
+
+export interface BellPulseInputs {
+  // Everything waiting that colors the badge amber, one key per item.
+  attentionKeys: string[]
+  // The keys waiting when the human last closed the center.
+  seenKeys: ReadonlySet<string>
+  // When the center was last closed, or null when it has not been opened yet.
+  closedAt: number | null
+  centerOpen: boolean
+  now: number
+}
+
+// The bell pulses for anything the human has not seen in the center, and again for a seen
+// important request left unanswered past BELL_REARM_MS.
+export function resolveBellPulse(inputs: BellPulseInputs): boolean {
+  if (inputs.centerOpen || inputs.attentionKeys.length === 0) return false
+  if (inputs.attentionKeys.some((key) => !inputs.seenKeys.has(key))) return true
+  if (inputs.closedAt === null) return true
+  return inputs.now - inputs.closedAt >= BELL_REARM_MS && inputs.attentionKeys.some(isImportantKey)
+}
+
 export function mailboxTargetForNotice(
   item: Pick<Notice, 'event' | 'subject' | 'detail'>
 ): MailboxOpenTarget | null {

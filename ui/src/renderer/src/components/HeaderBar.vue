@@ -242,50 +242,96 @@ onBeforeUnmount(() => {
   -webkit-app-region: drag;
 }
 
-/* GPU-composited pulse overlay in the active project's --header-hue; animates opacity only so
-   breathing never repaints the header on the main thread. */
+/* Attention glow in the active project's --header-hue: a faint wash with a brighter band sweeping
+   left to right across it. Only opacity and transform animate, so the glow runs on the compositor
+   and never repaints the header on the main thread; animating the gradient's position would. */
 .header-pulse {
   position: absolute;
   inset: 0;
   z-index: -1;
+  overflow: hidden;
   pointer-events: none;
   background: linear-gradient(
     90deg,
-    color-mix(in oklch, var(--header-hue) 34%, transparent),
-    color-mix(in oklch, var(--header-hue) 14%, transparent) 55%,
-    color-mix(in oklch, var(--header-hue) 22%, transparent)
+    color-mix(in oklch, var(--header-hue) 14%, transparent),
+    color-mix(in oklch, var(--header-hue) 8%, transparent)
   );
   opacity: 0;
   will-change: opacity;
 }
 
+/* The band is the middle half of a bar-wide layer, so a shift of 75% either way puts it just
+   outside the bar, and the pass runs from fully hidden to fully hidden. */
+.header-pulse::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 25%,
+    color-mix(in oklch, var(--header-hue) 36%, transparent) 50%,
+    transparent 75%
+  );
+  transform: translateX(-75%);
+  will-change: transform;
+}
+
 .header-pulse--continuous {
-  animation: header-breathe 2.8s ease-in-out infinite;
+  animation: header-wash-in 0.6s ease-out forwards;
 }
 
+.header-pulse--continuous::before {
+  animation: header-sweep 2.8s ease-in-out infinite;
+}
+
+/* Two passes, matching BRIEF_PULSE_MS, which unmounts the overlay as the last pass leaves. */
 .header-pulse--brief {
-  animation: header-breathe 2.8s ease-in-out 2;
+  animation: header-wash-brief 5.6s ease-in-out forwards;
 }
 
-@keyframes header-breathe {
+.header-pulse--brief::before {
+  animation: header-sweep 2.8s ease-in-out 2;
+}
+
+@keyframes header-wash-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes header-wash-brief {
   0%,
   100% {
     opacity: 0;
   }
-  50% {
-    opacity: 0.9;
+  12%,
+  88% {
+    opacity: 1;
+  }
+}
+
+@keyframes header-sweep {
+  from {
+    transform: translateX(-75%);
+  }
+  to {
+    transform: translateX(75%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .header-pulse--continuous {
     animation: none;
-    opacity: 0.45;
+    opacity: 1;
   }
 
   .header-pulse--brief {
     animation: none;
     opacity: 0;
+  }
+
+  .header-pulse::before {
+    display: none;
   }
 }
 
