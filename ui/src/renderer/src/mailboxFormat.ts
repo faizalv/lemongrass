@@ -39,7 +39,7 @@ export function mcpServerName(label: string): string {
   return `lgrass-${slug || 'mailbox'}`
 }
 
-// Builds a ready-to-paste Claude Code command for either Link or ngrok reader grants.
+// Builds a ready-to-paste Claude Code command for Link or self-hosted tunnel MCP tokens.
 export function claudeMcpAddCommand(
   label: string,
   transport: MailboxTransport,
@@ -50,7 +50,7 @@ export function claudeMcpAddCommand(
   const cleanUrl = endpointUrl.trim().replace(/\/+$/, '')
   const url =
     transport === 'link'
-      ? cleanUrl || 'LINK_READER_URL'
+      ? cleanUrl || 'LINK_MCP_URL'
       : cleanUrl
         ? cleanUrl.endsWith('/mcp')
           ? cleanUrl

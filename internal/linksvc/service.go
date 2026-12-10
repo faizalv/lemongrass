@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"os"
 	"slices"
@@ -23,8 +24,10 @@ import (
 )
 
 const (
-	hintTimeout = 300 * time.Millisecond
-	ipcDeadline = 10 * time.Minute
+	defaultHintTimeout   = 2 * time.Second
+	maxHintQueue         = 64
+	syncProgressThrottle = 150 * time.Millisecond
+	ipcDeadline          = 10 * time.Minute
 )
 
 func SocketPath() string {
@@ -44,21 +47,22 @@ type PendingDeviceView struct {
 }
 
 type Status struct {
-	Configured      bool               `json:"configured"`
-	ServerURL       string             `json:"serverUrl"`
-	AccountID       string             `json:"accountId,omitempty"`
-	AccountName     string             `json:"accountName,omitempty"`
-	DeviceID        string             `json:"deviceId,omitempty"`
-	DeviceName      string             `json:"deviceName,omitempty"`
-	ReaderURL       string             `json:"readerUrl,omitempty"`
-	Connected       bool               `json:"connected"`
-	Connecting      bool               `json:"connecting"`
-	LastError       string             `json:"lastError,omitempty"`
-	PendingDevice   *PendingDeviceView `json:"pendingDevice,omitempty"`
-	UnreadCount     int                `json:"unreadCount"`
-	UnreadByProject map[string]int     `json:"unreadByProject"`
-	ServedPostcodes []string           `json:"servedPostcodes"`
-	Notices         []RejectionNotice  `json:"notices"`
+	Configured      bool                             `json:"configured"`
+	ServerURL       string                           `json:"serverUrl"`
+	AccountID       string                           `json:"accountId,omitempty"`
+	AccountName     string                           `json:"accountName,omitempty"`
+	DeviceID        string                           `json:"deviceId,omitempty"`
+	DeviceName      string                           `json:"deviceName,omitempty"`
+	ReaderURL       string                           `json:"readerUrl,omitempty"`
+	Connected       bool                             `json:"connected"`
+	Connecting      bool                             `json:"connecting"`
+	LastError       string                           `json:"lastError,omitempty"`
+	PendingDevice   *PendingDeviceView               `json:"pendingDevice,omitempty"`
+	UnreadCount     int                              `json:"unreadCount"`
+	UnreadByProject map[string]int                   `json:"unreadByProject"`
+	ServedPostcodes []string                         `json:"servedPostcodes"`
+	Notices         []RejectionNotice                `json:"notices"`
+	SyncProgress    map[string]linksync.SyncProgress `json:"syncProgress,omitempty"`
 }
 
 type DeviceView struct {
@@ -116,6 +120,8 @@ type SyncStatusView struct {
 	SkippedFiles []linksync.SkippedFile `json:"skippedFiles"`
 	LastSyncAt   *time.Time             `json:"lastSyncAt,omitempty"`
 	LastError    string                 `json:"lastError,omitempty"`
+	Syncing      bool                   `json:"syncing"`
+	Progress     *linksync.SyncProgress `json:"progress,omitempty"`
 }
 
 type request struct {
@@ -146,11 +152,17 @@ type request struct {
 }
 
 type Service struct {
-	cfgPath     string
-	statePath   string
-	projects    func() ([]project.Project, error)
-	gitOrigin   func(string) string
-	appSockPath func() string
+	cfgPath   string
+	statePath string
+	projects  func() ([]project.Project, error)
+	gitOrigin func(string) string
+
+	hintMu       sync.Mutex
+	appSockPath  func() string
+	hintTimeout  time.Duration
+	hintLog      func(format string, args ...any)
+	hintQueue    []map[string]any
+	hintDraining bool
 
 	mu               sync.Mutex
 	cfg              link.DeviceConfig
@@ -164,6 +176,7 @@ type Service struct {
 	lastErr          string
 	servedPostcodes  []string
 	postcodeProjects map[string]string
+	syncProgress     map[string]linksync.SyncProgress
 }
 
 func NewService(cfgPath, statePath string, projectsFn func() ([]project.Project, error)) (*Service, error) {
@@ -183,10 +196,13 @@ func NewService(cfgPath, statePath string, projectsFn func() ([]project.Project,
 		statePath:        statePath,
 		projects:         projectsFn,
 		appSockPath:      func() string { return ipc.Address("app") },
+		hintTimeout:      defaultHintTimeout,
+		hintLog:          log.Printf,
 		cfg:              cfg,
 		state:            st,
 		servedPostcodes:  []string{},
 		postcodeProjects: map[string]string{},
+		syncProgress:     map[string]linksync.SyncProgress{},
 	}
 	if cfg.Configured() {
 		s.initClientLocked(cfg)
@@ -194,7 +210,24 @@ func NewService(cfgPath, statePath string, projectsFn func() ([]project.Project,
 	return s, nil
 }
 
-func (s *Service) SetAppSocketPath(fn func() string) { s.appSockPath = fn }
+func (s *Service) SetAppSocketPath(fn func() string) {
+	s.hintMu.Lock()
+	s.appSockPath = fn
+	s.hintMu.Unlock()
+}
+
+func (s *Service) SetHintTimeout(d time.Duration) {
+	s.hintMu.Lock()
+	s.hintTimeout = d
+	s.hintMu.Unlock()
+}
+
+func (s *Service) SetHintLogger(fn func(format string, args ...any)) {
+	s.hintMu.Lock()
+	s.hintLog = fn
+	s.hintMu.Unlock()
+}
+
 func (s *Service) SetGitOriginFunc(fn func(string) string) {
 	s.gitOrigin = fn
 }
@@ -254,7 +287,7 @@ func (s *Service) startWS() {
 		s.connecting = false
 		s.lastErr = ""
 		s.mu.Unlock()
-		s.sendAppHint(map[string]string{"op": "link_hint", "kind": "status"})
+		s.sendAppHint(map[string]any{"op": "link_hint", "kind": "status"})
 		go func() {
 			rctx, rcancel := context.WithTimeout(wsCtx, 30*time.Second)
 			defer rcancel()
@@ -271,7 +304,7 @@ func (s *Service) startWS() {
 			s.lastErr = err.Error()
 		}
 		s.mu.Unlock()
-		s.sendAppHint(map[string]string{"op": "link_hint", "kind": "status"})
+		s.sendAppHint(map[string]any{"op": "link_hint", "kind": "status"})
 	}
 	ms.OnFrame = s.handleWSFrame
 
@@ -291,23 +324,133 @@ func (s *Service) stopWS() {
 	}
 }
 
-func (s *Service) sendAppHint(payload map[string]string) {
+// sendAppHint enqueues a hint for serialized FIFO delivery to app.sock so terminal
+// sync_progress updates never race behind earlier counts and a dead socket never blocks callers.
+func (s *Service) sendAppHint(payload map[string]any) {
+	item := maps.Clone(payload)
+	s.hintMu.Lock()
+	defer s.hintMu.Unlock()
 	if s.appSockPath == nil {
 		return
 	}
-	sock := s.appSockPath()
-	if sock == "" {
-		return
+
+	if kind, _ := item["kind"].(string); kind == "sync_progress" {
+		pid, _ := item["project_id"].(string)
+		phase, _ := item["phase"].(string)
+		terminal := phase == string(linksync.PhaseDone) || phase == string(linksync.PhaseError)
+		if terminal {
+			filtered := s.hintQueue[:0]
+			for _, q := range s.hintQueue {
+				if isIntermediateSyncHint(q, pid) {
+					continue
+				}
+				filtered = append(filtered, q)
+			}
+			s.hintQueue = filtered
+		} else {
+			for i, q := range s.hintQueue {
+				if isIntermediateSyncHint(q, pid) {
+					s.hintQueue[i] = item
+					if !s.hintDraining {
+						s.hintDraining = true
+						go s.drainAppHints()
+					}
+					return
+				}
+			}
+		}
 	}
-	go func() {
-		conn, err := ipc.Dial(sock, hintTimeout)
-		if err != nil {
+
+	if len(s.hintQueue) >= maxHintQueue {
+		dropped := false
+		for i, q := range s.hintQueue {
+			if k, _ := q["kind"].(string); k == "sync_progress" || k == "status" {
+				s.hintQueue = append(s.hintQueue[:i], s.hintQueue[i+1:]...)
+				dropped = true
+				break
+			}
+		}
+		if !dropped {
+			s.hintQueue = s.hintQueue[1:]
+		}
+	}
+	s.hintQueue = append(s.hintQueue, item)
+	if !s.hintDraining {
+		s.hintDraining = true
+		go s.drainAppHints()
+	}
+}
+
+func isIntermediateSyncHint(q map[string]any, projectID string) bool {
+	if k, _ := q["kind"].(string); k != "sync_progress" {
+		return false
+	}
+	if pid, _ := q["project_id"].(string); pid != projectID {
+		return false
+	}
+	phase, _ := q["phase"].(string)
+	return phase != string(linksync.PhaseDone) && phase != string(linksync.PhaseError)
+}
+
+func (s *Service) drainAppHints() {
+	for {
+		s.hintMu.Lock()
+		if len(s.hintQueue) == 0 {
+			s.hintDraining = false
+			s.hintMu.Unlock()
 			return
 		}
-		defer conn.Close()
-		_ = conn.SetDeadline(time.Now().Add(hintTimeout))
-		_ = json.NewEncoder(conn).Encode(payload)
-	}()
+		item := s.hintQueue[0]
+		s.hintQueue = s.hintQueue[1:]
+		sockFn := s.appSockPath
+		timeout := s.hintTimeout
+		logFn := s.hintLog
+		s.hintMu.Unlock()
+
+		if sockFn == nil {
+			continue
+		}
+		sock := sockFn()
+		if sock == "" {
+			continue
+		}
+		if timeout <= 0 {
+			timeout = defaultHintTimeout
+		}
+		s.deliverAppHint(sock, timeout, logFn, item)
+	}
+}
+
+func (s *Service) deliverAppHint(sock string, timeout time.Duration, logFn func(string, ...any), payload map[string]any) {
+	kind := payload["kind"]
+	conn, err := ipc.Dial(sock, timeout)
+	if err != nil {
+		if logFn != nil {
+			logFn("linksvc: app hint (%v) dial %s: %v", kind, sock, err)
+		}
+		return
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+	if err := json.NewEncoder(conn).Encode(payload); err != nil {
+		if logFn != nil {
+			logFn("linksvc: app hint (%v) write: %v", kind, err)
+		}
+		return
+	}
+	var ack struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	if err := json.NewDecoder(conn).Decode(&ack); err != nil {
+		if logFn != nil {
+			logFn("linksvc: app hint (%v) ack: %v", kind, err)
+		}
+		return
+	}
+	if !ack.OK && logFn != nil {
+		logFn("linksvc: app hint (%v) rejected: %s", kind, ack.Error)
+	}
 }
 
 func (s *Service) Status() Status {
@@ -336,6 +479,9 @@ func (s *Service) Status() Status {
 		UnreadByProject: unreadByProj,
 		ServedPostcodes: slices.Clone(s.servedPostcodes),
 		Notices:         slices.Clone(s.state.Notices),
+	}
+	if len(s.syncProgress) > 0 {
+		st.SyncProgress = maps.Clone(s.syncProgress)
 	}
 	if s.cfg.Pending != nil {
 		st.PendingDevice = &PendingDeviceView{
@@ -479,6 +625,20 @@ func (s *Service) dispatch(ctx context.Context, req request) map[string]any {
 			return errResp(err)
 		}
 		if err := client.RevokeDevice(ctx, req.DeviceID); err != nil {
+			return errResp(err)
+		}
+		return map[string]any{"ok": true}
+
+	case "device_delete":
+		client, _, err := s.requireClient()
+		if err != nil {
+			return errResp(err)
+		}
+		devID := strings.TrimSpace(req.DeviceID)
+		if !link.ValidID(devID) {
+			return errResp(errors.New("linksvc: invalid device_id"))
+		}
+		if err := client.DeleteDevice(ctx, devID); err != nil {
 			return errResp(err)
 		}
 		return map[string]any{"ok": true}
@@ -995,6 +1155,7 @@ func (s *Service) handleSyncStatus(projectID string) (SyncStatusView, error) {
 	origin := s.originOf(proj.Path)
 	s.mu.Lock()
 	st := s.state.Sync[proj.ID]
+	prog, syncing := s.syncProgress[proj.ID]
 	s.mu.Unlock()
 
 	view := SyncStatusView{
@@ -1002,6 +1163,11 @@ func (s *Service) handleSyncStatus(projectID string) (SyncStatusView, error) {
 		Origin:       origin,
 		Conflicts:    []linksync.Conflict{},
 		SkippedFiles: []linksync.SkippedFile{},
+		Syncing:      syncing,
+	}
+	if syncing {
+		p := prog
+		view.Progress = &p
 	}
 	if st == nil || st.ObjectID == "" {
 		return view, nil
@@ -1110,6 +1276,31 @@ func (s *Service) handleSyncDetach(projectID string) error {
 	return err
 }
 
+func cloneSyncState(st linksync.ProjectSyncState) linksync.ProjectSyncState {
+	cp := st
+	cp.LastSynced = slices.Clone(st.LastSynced)
+	cp.HashCache = maps.Clone(st.HashCache)
+	cp.Skipped = slices.Clone(st.Skipped)
+	cp.Conflicts = slices.Clone(st.Conflicts)
+	return cp
+}
+
+func syncProgressHint(proj project.Project, p linksync.SyncProgress) map[string]any {
+	m := map[string]any{
+		"op":           "link_hint",
+		"kind":         "sync_progress",
+		"project_id":   proj.ID,
+		"project_name": proj.Name,
+		"phase":        string(p.Phase),
+		"done":         p.Done,
+		"total":        p.Total,
+	}
+	if p.Error != "" {
+		m["error"] = p.Error
+	}
+	return m
+}
+
 func (s *Service) handleSyncRun(ctx context.Context, projectID string) (linksync.SyncResult, error) {
 	client, cfg, err := s.requireClient()
 	if err != nil {
@@ -1125,16 +1316,86 @@ func (s *Service) handleSyncRun(ctx context.Context, projectID string) (linksync
 		s.mu.Unlock()
 		return linksync.SyncResult{}, errors.New("linksvc: project is not attached to an object")
 	}
-	// Work on a copy while holding no lock across network I/O, then store back.
-	working := *st
+	if _, active := s.syncProgress[proj.ID]; active {
+		s.mu.Unlock()
+		return linksync.SyncResult{}, fmt.Errorf("linksvc: sync is already running for project %s", proj.ID)
+	}
+	// Deep-clone state while holding no lock across network I/O, then store back.
+	working := cloneSyncState(*st)
+	initialProg := linksync.SyncProgress{
+		ProjectID: proj.ID,
+		Phase:     linksync.PhaseScanning,
+		UpdatedAt: time.Now().UTC(),
+	}
+	s.syncProgress[proj.ID] = initialProg
 	s.mu.Unlock()
 
-	res, syncErr := linksync.SyncProject(ctx, client, cfg.DeviceID, cfg.DeviceName, proj, &working)
+	var (
+		terminalSent bool
+		lastPhase    linksync.SyncPhase
+		lastHintAt   time.Time
+	)
+	defer func() {
+		s.mu.Lock()
+		delete(s.syncProgress, proj.ID)
+		s.mu.Unlock()
+		if !terminalSent {
+			s.sendAppHint(syncProgressHint(proj, linksync.SyncProgress{
+				ProjectID: proj.ID,
+				Phase:     linksync.PhaseError,
+				Error:     "linksvc: sync stopped unexpectedly",
+			}))
+		}
+	}()
+
+	onProgress := func(p linksync.SyncProgress) {
+		// Terminal hints are emitted after state is persisted so subsequent status reads see the final result.
+		if p.Phase == linksync.PhaseDone || p.Phase == linksync.PhaseError {
+			return
+		}
+		s.mu.Lock()
+		s.syncProgress[proj.ID] = p
+		s.mu.Unlock()
+
+		now := time.Now()
+		shouldSend := p.Phase != lastPhase ||
+			(p.Total > 0 && p.Done >= p.Total) ||
+			now.Sub(lastHintAt) >= syncProgressThrottle
+		if !shouldSend {
+			return
+		}
+		lastPhase = p.Phase
+		lastHintAt = now
+		s.sendAppHint(syncProgressHint(proj, p))
+	}
+
+	res, syncErr := linksync.SyncProjectWithOptions(ctx, client, cfg.DeviceID, cfg.DeviceName, proj, &working, linksync.SyncOptions{
+		OnProgress: onProgress,
+	})
 
 	s.mu.Lock()
-	s.state.Sync[proj.ID] = &working
-	_ = saveDeviceState(s.statePath, s.state)
+	delete(s.syncProgress, proj.ID)
+	if cur, ok := s.state.Sync[proj.ID]; ok && cur != nil && cur.ObjectID == working.ObjectID {
+		s.state.Sync[proj.ID] = &working
+		_ = saveDeviceState(s.statePath, s.state)
+	}
 	s.mu.Unlock()
+
+	terminalSent = true
+	if syncErr != nil {
+		s.sendAppHint(syncProgressHint(proj, linksync.SyncProgress{
+			ProjectID: proj.ID,
+			Phase:     linksync.PhaseError,
+			Error:     syncErr.Error(),
+			UpdatedAt: time.Now().UTC(),
+		}))
+	} else {
+		s.sendAppHint(syncProgressHint(proj, linksync.SyncProgress{
+			ProjectID: proj.ID,
+			Phase:     linksync.PhaseDone,
+			UpdatedAt: time.Now().UTC(),
+		}))
+	}
 
 	return res, syncErr
 }

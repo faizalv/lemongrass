@@ -5,6 +5,7 @@
 import { AppIconButton, type CapsuleHue } from '@sankasten/ui'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NotificationBell from './NotificationBell.vue'
+import { currentHeaderPulseTier, headerPulse } from '../notifications'
 import { isMac, loadWindowControls, windowControls } from '../windowControls'
 import { zoom } from '../zoom'
 import { updatePending } from '../updateState'
@@ -20,6 +21,7 @@ const props = defineProps<{
 }>()
 
 const headerHue = computed(() => `var(--color-${props.projectHue ?? 'amber'})`)
+const pulseTier = computed(() => currentHeaderPulseTier())
 
 const emit = defineEmits<{
   'open-settings': []
@@ -84,6 +86,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="header-bar" :style="{ '--mac-lights-inset': macInset, '--header-hue': headerHue }">
+    <div
+      v-if="pulseTier !== 'none'"
+      :key="pulseTier === 'brief' ? `brief-${headerPulse.briefSeq}` : 'continuous'"
+      class="header-pulse"
+      :class="`header-pulse--${pulseTier}`"
+      aria-hidden="true"
+    />
     <div
       v-if="lightsLeft"
       class="lights"
@@ -217,6 +226,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .header-bar {
   position: relative;
+  z-index: 20;
+  isolation: isolate;
   display: flex;
   align-items: stretch;
   height: 46px;
@@ -229,6 +240,53 @@ onBeforeUnmount(() => {
     color-mix(in oklch, var(--header-hue) var(--header-tint-end), var(--color-surface-1)) 50%
   );
   -webkit-app-region: drag;
+}
+
+/* GPU-composited pulse overlay in the active project's --header-hue; animates opacity only so
+   breathing never repaints the header on the main thread. */
+.header-pulse {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--header-hue) 34%, transparent),
+    color-mix(in oklch, var(--header-hue) 14%, transparent) 55%,
+    color-mix(in oklch, var(--header-hue) 22%, transparent)
+  );
+  opacity: 0;
+  will-change: opacity;
+}
+
+.header-pulse--continuous {
+  animation: header-breathe 2.8s ease-in-out infinite;
+}
+
+.header-pulse--brief {
+  animation: header-breathe 2.8s ease-in-out 2;
+}
+
+@keyframes header-breathe {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-pulse--continuous {
+    animation: none;
+    opacity: 0.45;
+  }
+
+  .header-pulse--brief {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 .drag-region {

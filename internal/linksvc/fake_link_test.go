@@ -46,6 +46,7 @@ type fakeLinkServer struct {
 	blobs         map[string][]byte // key: accountID + "/" + hash
 	mails         map[string]*fakeMail
 	sockets       map[string]*fakeWSClient // key: deviceID
+	onBlobPut     func(r *http.Request, hash string) (int, string)
 }
 
 type fakeInvite struct {
@@ -56,17 +57,17 @@ type fakeInvite struct {
 }
 
 type fakeMail struct {
-	hdr           link.MailHeader
-	payload       []byte
-	delivered     bool
-	read          bool
-	handedTo      map[string]bool
-	ackedBy       map[string]bool
-	deleted       bool
-	origFromAcc   string
-	origFromPC    string
-	origToGrant   string
-	origToPC      string
+	hdr         link.MailHeader
+	payload     []byte
+	delivered   bool
+	read        bool
+	handedTo    map[string]bool
+	ackedBy     map[string]bool
+	deleted     bool
+	origFromAcc string
+	origFromPC  string
+	origToGrant string
+	origToPC    string
 }
 
 type fakeWSClient struct {
@@ -237,6 +238,38 @@ func (f *fakeLinkServer) serveAuthed(w http.ResponseWriter, r *http.Request) {
 		f.devices[devID] = d
 		if ws, ok := f.sockets[devID]; ok {
 			_ = ws.conn.Close()
+		}
+		f.mu.Unlock()
+		w.WriteHeader(204)
+
+	case strings.HasPrefix(p, "/v1/devices/") && r.Method == http.MethodDelete:
+		devID := strings.TrimPrefix(p, "/v1/devices/")
+		if !link.ValidID(devID) {
+			http.Error(w, `{"error":"invalid device id"}`, 400)
+			return
+		}
+		f.mu.Lock()
+		d, exists := f.devices[devID]
+		if !exists {
+			f.mu.Unlock()
+			http.Error(w, `{"error":"device not found"}`, 404)
+			return
+		}
+		if d.AccountID != sess.AccountID {
+			f.mu.Unlock()
+			http.Error(w, `{"error":"cannot delete device of another account"}`, 403)
+			return
+		}
+		if d.RevokedAt == nil {
+			f.mu.Unlock()
+			http.Error(w, `{"error":"device must be revoked before deletion"}`, 409)
+			return
+		}
+		delete(f.devices, devID)
+		for tok, s := range f.sessions {
+			if s.DeviceID == devID {
+				delete(f.sessions, tok)
+			}
 		}
 		f.mu.Unlock()
 		w.WriteHeader(204)
@@ -926,6 +959,15 @@ func (f *fakeLinkServer) handleObjectsMissing(w http.ResponseWriter, r *http.Req
 }
 
 func (f *fakeLinkServer) handleBlobPut(w http.ResponseWriter, r *http.Request, sess link.Session, hash string) {
+	f.mu.Lock()
+	hook := f.onBlobPut
+	f.mu.Unlock()
+	if hook != nil {
+		if code, msg := hook(r, hash); code != 0 {
+			http.Error(w, `{"error":"`+msg+`"}`, code)
+			return
+		}
+	}
 	raw, _ := io.ReadAll(r.Body)
 	if link.HashContent(raw) != hash {
 		http.Error(w, `{"error":"hash mismatch"}`, 400)

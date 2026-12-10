@@ -69,8 +69,13 @@ interface Proposal {
   // The `mailbox_hint` and `link_hint` ops' fields.
   kind?: string
   project_id?: string
+  project_name?: string
   mail_id?: string
   grant_id?: string
+  phase?: string
+  done?: number
+  total?: number
+  error?: string
 }
 
 interface Approved {

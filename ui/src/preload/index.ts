@@ -114,6 +114,7 @@ import type {
   MailboxState,
   MailboxSyncAutoMatch,
   MailboxSyncCheck,
+  MailboxSyncProgress,
   MailboxSyncResult,
   MailboxSyncStatus,
   ResterClientCall,
@@ -675,6 +676,8 @@ const mailbox = {
     ipcRenderer.invoke('mailbox:deviceApprove', code, pendingId),
   deviceRevoke: (deviceId: string): Promise<void> =>
     ipcRenderer.invoke('mailbox:deviceRevoke', deviceId),
+  deviceDelete: (deviceId: string): Promise<void> =>
+    ipcRenderer.invoke('mailbox:deviceDelete', deviceId),
   linkReadersList: (): Promise<MailboxLinkReader[]> =>
     ipcRenderer.invoke('mailbox:linkReadersList'),
   linkReaderCreate: (label: string, expiresAt: string): Promise<MailboxIssuedToken> =>
@@ -686,8 +689,7 @@ const mailbox = {
   contactsList: (): Promise<MailboxContact[]> => ipcRenderer.invoke('mailbox:contactsList'),
   contactAdd: (email?: string, peer?: string): Promise<MailboxContact | null> =>
     ipcRenderer.invoke('mailbox:contactAdd', email, peer),
-  contactRemove: (peer: string): Promise<void> =>
-    ipcRenderer.invoke('mailbox:contactRemove', peer),
+  contactRemove: (peer: string): Promise<void> => ipcRenderer.invoke('mailbox:contactRemove', peer),
   contactPostcodes: (
     peer: string
   ): Promise<{ owner: string; postcodes: MailboxContactPostcode[] }> =>
@@ -738,6 +740,12 @@ const mailbox = {
       callback(target)
     ipcRenderer.on('mailbox:open', listener)
     return () => ipcRenderer.removeListener('mailbox:open', listener)
+  },
+  onSyncProgress: (callback: (progress: MailboxSyncProgress) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: MailboxSyncProgress): void =>
+      callback(progress)
+    ipcRenderer.on('mailbox:sync-progress', listener)
+    return () => ipcRenderer.removeListener('mailbox:sync-progress', listener)
   }
 }
 

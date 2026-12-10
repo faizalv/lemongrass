@@ -268,11 +268,12 @@ func (s *Service) handleInboundLetter(ctx context.Context, client *link.Client, 
 
 	s.markUnread(proj.ID, hdr.ID)
 	s.ackMail(ctx, client, hdr.ID)
-	s.sendAppHint(map[string]string{
-		"op":         "link_hint",
-		"kind":       "mail",
-		"project_id": proj.ID,
-		"mail_id":    hdr.ID,
+	s.sendAppHint(map[string]any{
+		"op":           "link_hint",
+		"kind":         "mail",
+		"project_id":   proj.ID,
+		"project_name": proj.Name,
+		"mail_id":      hdr.ID,
 	})
 }
 
@@ -312,11 +313,12 @@ func (s *Service) handleInboundQuestion(ctx context.Context, client *link.Client
 
 	s.markUnread(proj.ID, hdr.ID)
 	s.ackMail(ctx, client, hdr.ID)
-	s.sendAppHint(map[string]string{
-		"op":         "link_hint",
-		"kind":       "reply",
-		"project_id": proj.ID,
-		"mail_id":    hdr.ID,
+	s.sendAppHint(map[string]any{
+		"op":           "link_hint",
+		"kind":         "reply",
+		"project_id":   proj.ID,
+		"project_name": proj.Name,
+		"mail_id":      hdr.ID,
 	})
 }
 
@@ -343,11 +345,12 @@ func (s *Service) handleInboundReceipt(ctx context.Context, client *link.Client,
 		return
 	}
 	s.ackMail(ctx, client, hdr.ID)
-	s.sendAppHint(map[string]string{
-		"op":         "link_hint",
-		"kind":       "receipt",
-		"project_id": proj.ID,
-		"mail_id":    r.MailID,
+	s.sendAppHint(map[string]any{
+		"op":           "link_hint",
+		"kind":         "receipt",
+		"project_id":   proj.ID,
+		"project_name": proj.Name,
+		"mail_id":      r.MailID,
 	})
 }
 
@@ -385,7 +388,7 @@ func (s *Service) recordRejection(mailID, projectID, from, reason string) {
 	})
 	_ = saveDeviceState(s.statePath, s.state)
 	s.mu.Unlock()
-	s.sendAppHint(map[string]string{"op": "link_hint", "kind": "status"})
+	s.sendAppHint(map[string]any{"op": "link_hint", "kind": "status"})
 }
 
 func (s *Service) projectForPostcode(postcode string) (project.Project, bool) {

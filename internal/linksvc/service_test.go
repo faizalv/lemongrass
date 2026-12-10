@@ -6,9 +6,13 @@ package linksvc
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -400,15 +404,16 @@ func TestTwoAccountMultiDeviceMailReceiptsAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer appLn.Close()
-	hintCh := make(chan map[string]string, 4)
+	hintCh := make(chan map[string]any, 4)
 	go func() {
 		for {
 			c, err := appLn.Accept()
 			if err != nil {
 				return
 			}
-			var m map[string]string
+			var m map[string]any
 			_ = json.NewDecoder(c).Decode(&m)
+			_, _ = c.Write([]byte("{\"ok\":true}\n"))
 			_ = c.Close()
 			if m["op"] == "link_hint" {
 				hintCh <- m
@@ -462,7 +467,7 @@ func TestTwoAccountMultiDeviceMailReceiptsAndValidation(t *testing.T) {
 	})
 	select {
 	case h := <-hintCh:
-		if h["kind"] != "reply" || h["mail_id"] != qID {
+		if h["kind"] != "reply" || h["mail_id"] != qID || h["project_id"] != projAlice.ID || h["project_name"] != projAlice.Name {
 			t.Fatalf("unexpected link_hint: %+v", h)
 		}
 	case <-time.After(2 * time.Second):
@@ -479,5 +484,295 @@ func TestTwoAccountMultiDeviceMailReceiptsAndValidation(t *testing.T) {
 	}
 	if !foundReply {
 		t.Fatalf("reader reply not attached to sent letter %s: %+v", readerMailID, sentAlice)
+	}
+}
+
+func TestLinkDaemonSyncProgressHintsAndErrorRecovery(t *testing.T) {
+	srv := newFakeLinkServer()
+	defer srv.Close()
+
+	proj := project.Project{ID: "p-prog", Name: "Progress Demo", Path: t.TempDir()}
+	for i := range 8 {
+		writeRel(t, proj.Path, fmt.Sprintf("biblio/books/demo/file%02d.md", i), fmt.Appendf(nil, "content %d\n", i))
+	}
+
+	d := startDaemon(t, proj, "github.com/acme/progress-demo")
+	appSock := filepath.Join(t.TempDir(), "app.sock")
+	appLn, err := ipc.Listen(appSock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer appLn.Close()
+
+	var (
+		hintMu sync.Mutex
+		hints  []map[string]any
+	)
+	go func() {
+		for {
+			c, err := appLn.Accept()
+			if err != nil {
+				return
+			}
+			var m map[string]any
+			_ = json.NewDecoder(c).Decode(&m)
+			_, _ = c.Write([]byte("{\"ok\":true}\n"))
+			_ = c.Close()
+			if m["op"] == "link_hint" {
+				hintMu.Lock()
+				hints = append(hints, m)
+				hintMu.Unlock()
+			}
+		}
+	}()
+	d.svc.SetAppSocketPath(func() string { return appSock })
+
+	inv := srv.addInvite("prog@example.com", "Prog")
+	d.callOK(t, map[string]any{
+		"op":          "join",
+		"invite_code": inv,
+		"device_name": "desk",
+		"server_url":  srv.URL(),
+	})
+	d.callOK(t, map[string]any{"op": "sync_attach", "project_id": proj.ID})
+
+	// Pause blob uploads until the test observes live syncing status via IPC.
+	uploadStarted := make(chan struct{})
+	releaseUploads := make(chan struct{})
+	var startOnce sync.Once
+	var failUploads atomic.Bool
+	srv.mu.Lock()
+	srv.onBlobPut = func(_ *http.Request, _ string) (int, string) {
+		if failUploads.Load() {
+			return http.StatusInternalServerError, "injected blob failure"
+		}
+		startOnce.Do(func() { close(uploadStarted) })
+		<-releaseUploads
+		return 0, ""
+	}
+	srv.mu.Unlock()
+
+	syncDone := make(chan map[string]any, 1)
+	go func() {
+		syncDone <- d.callOK(t, map[string]any{"op": "sync_run", "project_id": proj.ID})
+	}()
+
+	select {
+	case <-uploadStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for blob upload to start")
+	}
+
+	// Verify live progress is visible in both daemon status and sync_status, and duplicate sync_run is rejected.
+	stResp := d.callOK(t, map[string]any{"op": "status"})
+	statusMap := stResp["status"].(map[string]any)
+	spMap, ok := statusMap["syncProgress"].(map[string]any)
+	if !ok || spMap[proj.ID] == nil {
+		t.Fatalf("expected active syncProgress in status, got %+v", statusMap)
+	}
+	ssResp := d.callOK(t, map[string]any{"op": "sync_status", "project_id": proj.ID})
+	syncView := ssResp["sync"].(map[string]any)
+	if syncView["syncing"] != true || syncView["progress"] == nil {
+		t.Fatalf("expected syncing=true with progress in sync_status, got %+v", syncView)
+	}
+	var dupResp map[string]any
+	_ = json.Unmarshal(d.callRaw(t, map[string]any{"op": "sync_run", "project_id": proj.ID}), &dupResp)
+	if dupResp["ok"] != false {
+		t.Fatalf("expected overlapping sync_run to fail, got %+v", dupResp)
+	}
+
+	close(releaseUploads)
+	select {
+	case <-syncDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for sync_run to complete")
+	}
+
+	waitUntil(t, 2*time.Second, "terminal done sync_progress hint", func() bool {
+		hintMu.Lock()
+		defer hintMu.Unlock()
+		for _, h := range hints {
+			if h["kind"] == "sync_progress" && h["phase"] == "done" && h["project_id"] == proj.ID && h["project_name"] == proj.Name {
+				return true
+			}
+		}
+		return false
+	})
+
+	ssAfter := d.callOK(t, map[string]any{"op": "sync_status", "project_id": proj.ID})["sync"].(map[string]any)
+	if ssAfter["syncing"] != false || ssAfter["progress"] != nil {
+		t.Fatalf("expected syncing=false after completion, got %+v", ssAfter)
+	}
+
+	// Trigger a failed sync and verify syncing clears cleanly and error hint is delivered.
+	writeRel(t, proj.Path, "biblio/books/demo/new.md", []byte("causes error\n"))
+	failUploads.Store(true)
+	var errResp map[string]any
+	_ = json.Unmarshal(d.callRaw(t, map[string]any{"op": "sync_run", "project_id": proj.ID}), &errResp)
+	if errResp["ok"] != false {
+		t.Fatalf("expected injected upload failure, got %+v", errResp)
+	}
+	ssErr := d.callOK(t, map[string]any{"op": "sync_status", "project_id": proj.ID})["sync"].(map[string]any)
+	if ssErr["syncing"] != false || ssErr["lastError"] == "" {
+		t.Fatalf("expected syncing=false and lastError set after error, got %+v", ssErr)
+	}
+	waitUntil(t, 2*time.Second, "terminal error sync_progress hint", func() bool {
+		hintMu.Lock()
+		defer hintMu.Unlock()
+		for _, h := range hints {
+			if h["kind"] == "sync_progress" && h["phase"] == "error" && h["project_id"] == proj.ID && h["error"] != "" {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func TestLinkDaemonSendAppHintAckLoggingAndDeadSocket(t *testing.T) {
+	home := t.TempDir()
+	svc, err := NewService(
+		filepath.Join(home, "link.json"),
+		filepath.Join(home, "link-state.json"),
+		func() ([]project.Project, error) { return nil, nil },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetHintTimeout(150 * time.Millisecond)
+
+	var (
+		logMu sync.Mutex
+		logs  []string
+	)
+	svc.SetHintLogger(func(format string, args ...any) {
+		logMu.Lock()
+		logs = append(logs, fmt.Sprintf(format, args...))
+		logMu.Unlock()
+	})
+
+	// 1. Dead socket logs error and never blocks caller even when flooded past maxHintQueue.
+	deadSock := filepath.Join(t.TempDir(), "missing.sock")
+	svc.SetAppSocketPath(func() string { return deadSock })
+	start := time.Now()
+	for i := range maxHintQueue + 20 {
+		svc.sendAppHint(map[string]any{"op": "link_hint", "kind": "sync_progress", "project_id": "p1", "phase": "uploading", "done": i, "total": 100})
+	}
+	if time.Since(start) > 500*time.Millisecond {
+		t.Fatalf("sendAppHint blocked caller on dead socket: %v", time.Since(start))
+	}
+	waitUntil(t, 2*time.Second, "dead socket error logged", func() bool {
+		logMu.Lock()
+		defer logMu.Unlock()
+		for _, l := range logs {
+			if strings.Contains(l, "dial") {
+				return true
+			}
+		}
+		return false
+	})
+
+	// 2. Responsive socket receiving FIFO hints and rejecting one logs rejection while acking others cleanly.
+	appSock := filepath.Join(t.TempDir(), "app.sock")
+	ln, err := ipc.Listen(appSock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	received := make(chan map[string]any, 8)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			var m map[string]any
+			_ = json.NewDecoder(c).Decode(&m)
+			if m["kind"] == "reject_me" {
+				_, _ = c.Write([]byte("{\"ok\":false,\"error\":\"nope\"}\n"))
+			} else {
+				_, _ = c.Write([]byte("{\"ok\":true}\n"))
+			}
+			_ = c.Close()
+			received <- m
+		}
+	}()
+	svc.SetAppSocketPath(func() string { return appSock })
+
+	svc.sendAppHint(map[string]any{"op": "link_hint", "kind": "mail", "project_id": "p1", "project_name": "Alpha", "mail_id": "m1"})
+	svc.sendAppHint(map[string]any{"op": "link_hint", "kind": "reject_me"})
+
+	first := <-received
+	second := <-received
+	if first["kind"] != "mail" || first["project_name"] != "Alpha" || second["kind"] != "reject_me" {
+		t.Fatalf("unexpected FIFO delivery: first=%+v second=%+v", first, second)
+	}
+	waitUntil(t, 2*time.Second, "rejected ack logged", func() bool {
+		logMu.Lock()
+		defer logMu.Unlock()
+		for _, l := range logs {
+			if strings.Contains(l, "rejected") && strings.Contains(l, "nope") {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func TestLinkDaemonDeviceDelete(t *testing.T) {
+	srv := newFakeLinkServer()
+	defer srv.Close()
+
+	proj := project.Project{ID: "p-del", Name: "Del", Path: t.TempDir()}
+	d1 := startDaemon(t, proj, "github.com/acme/del")
+	d2 := startDaemon(t, proj, "github.com/acme/del")
+
+	inv := srv.addInvite("del@example.com", "Del")
+	st1 := d1.callOK(t, map[string]any{
+		"op":          "join",
+		"invite_code": inv,
+		"device_name": "desk",
+		"server_url":  srv.URL(),
+	})["status"].(map[string]any)
+	accID := st1["accountId"].(string)
+
+	reqResp := d2.callOK(t, map[string]any{
+		"op":          "device_request",
+		"account_id":  accID,
+		"device_name": "laptop",
+		"server_url":  srv.URL(),
+	})
+	code := reqResp["pending"].(map[string]any)["code"].(string)
+	dev2 := d1.callOK(t, map[string]any{"op": "device_approve", "code": code})["device"].(map[string]any)
+	dev2ID := dev2["id"].(string)
+
+	// Invalid ID fails locally.
+	var badResp map[string]any
+	_ = json.Unmarshal(d1.callRaw(t, map[string]any{"op": "device_delete", "device_id": "bad"}), &badResp)
+	if badResp["ok"] != false {
+		t.Fatalf("expected invalid device_id error, got %+v", badResp)
+	}
+
+	// Active device cannot be deleted (409 from server).
+	var activeResp map[string]any
+	_ = json.Unmarshal(d1.callRaw(t, map[string]any{"op": "device_delete", "device_id": dev2ID}), &activeResp)
+	if activeResp["ok"] != false || !strings.Contains(fmt.Sprint(activeResp["error"]), "409") {
+		t.Fatalf("expected 409 for active device delete, got %+v", activeResp)
+	}
+
+	// Revoke then delete succeeds and removes device from devices_list.
+	d1.callOK(t, map[string]any{"op": "device_revoke", "device_id": dev2ID})
+	d1.callOK(t, map[string]any{"op": "device_delete", "device_id": dev2ID})
+
+	listResp := d1.callOK(t, map[string]any{"op": "devices_list"})
+	devs := listResp["devices"].([]any)
+	if len(devs) != 1 {
+		t.Fatalf("expected 1 device left after delete, got %d (%+v)", len(devs), devs)
+	}
+
+	// Deleting again returns 404.
+	var goneResp map[string]any
+	_ = json.Unmarshal(d1.callRaw(t, map[string]any{"op": "device_delete", "device_id": dev2ID}), &goneResp)
+	if goneResp["ok"] != false || !strings.Contains(fmt.Sprint(goneResp["error"]), "404") {
+		t.Fatalf("expected 404 on second delete, got %+v", goneResp)
 	}
 }

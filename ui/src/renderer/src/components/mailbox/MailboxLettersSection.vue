@@ -12,6 +12,7 @@ import {
   AppSegmented,
   AppSwitcher
 } from '@sankasten/ui'
+import { mailboxIcon } from '../../icons'
 import {
   formatBytes,
   formatWhen,
@@ -19,6 +20,7 @@ import {
   letterTypeLabel,
   readerStatusLabel
 } from '../../mailboxFormat'
+import { mailboxStatus, type MailboxSection } from '../../mailboxStatus'
 import type {
   MailboxContact,
   MailboxContactPostcode,
@@ -38,6 +40,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   refresh: []
+  navigate: [section: MailboxSection]
 }>()
 
 type Tab = 'inbox' | 'drafts' | 'sent'
@@ -49,7 +52,7 @@ const inbox = ref<MailboxInboxLetter[]>([])
 const drafts = ref<MailboxDraft[]>([])
 const sent = ref<MailboxSentLetter[]>([])
 const contacts = ref<MailboxContact[]>([])
-const loading = ref(false)
+const loaded = ref(false)
 const busy = ref(false)
 const error = ref('')
 const statusNote = ref('')
@@ -72,9 +75,7 @@ const draftContactPostcode = reactive<Record<string, string>>({})
 const contactPostcodesByPeer = reactive<Record<string, MailboxContactPostcode[]>>({})
 const loadingContactPostcodes = reactive<Record<string, boolean>>({})
 
-const projectById = computed(
-  () => new Map(props.state.projects.map((p) => [p.projectId, p]))
-)
+const projectById = computed(() => new Map(props.state.projects.map((p) => [p.projectId, p])))
 
 const projectItems = computed(() => [
   { id: 'all', label: 'All projects', pinned: true },
@@ -89,26 +90,31 @@ const tabOptions = computed(() => [
 
 const destinationItems = computed(() => {
   const items: { id: string; label: string; group: string; hint?: string }[] = []
+  for (const c of contacts.value) {
+    if (!c.paired) continue
+    items.push({
+      id: `contact:${c.peer}`,
+      label: c.name || c.email || c.peer,
+      group: 'Sankasten Link',
+      hint: c.email || c.peer
+    })
+  }
   for (const r of props.state.linkReaders) {
     if (readerStatusLabel(!!r.revokedAt, r.expiresAt) !== 'Active') continue
-    items.push({ id: `link-reader:${r.id}`, label: r.label, group: 'Link readers', hint: 'Link' })
+    items.push({
+      id: `link-reader:${r.id}`,
+      label: r.label,
+      group: 'External MCP (Link)',
+      hint: 'Link'
+    })
   }
   for (const r of props.state.localReaders) {
     if (readerStatusLabel(r.revoked, r.expiresAt) !== 'Active') continue
     items.push({
       id: `ngrok-reader:${r.id}`,
       label: r.label,
-      group: 'ngrok readers',
-      hint: 'ngrok'
-    })
-  }
-  for (const c of contacts.value) {
-    if (!c.paired) continue
-    items.push({
-      id: `contact:${c.peer}`,
-      label: c.name || c.email || c.peer,
-      group: 'Paired contacts',
-      hint: c.email || c.peer
+      group: 'External MCP (tunnel)',
+      hint: 'Tunnel'
     })
   }
   return items
@@ -131,7 +137,6 @@ const selectedInboxLetter = computed(
 )
 
 async function loadLetters(): Promise<void> {
-  loading.value = true
   error.value = ''
   const pid = projectFilter.value === 'all' ? undefined : projectFilter.value
   try {
@@ -148,6 +153,19 @@ async function loadLetters(): Promise<void> {
     sent.value = sentList
     contacts.value = contactList
 
+    for (const d of draftList) {
+      const key = draftKey(d)
+      if (draftDest[key] || !d.to) continue
+      const needle = d.to.trim().toLowerCase()
+      const matches = destinationItems.value.filter(
+        (item) =>
+          item.label.toLowerCase() === needle || (item.hint && item.hint.toLowerCase() === needle)
+      )
+      if (matches.length === 1) {
+        void selectDestination(d, matches[0].id)
+      }
+    }
+
     if (props.targetMailId) {
       const target = inList.find((l) => l.mailId === props.targetMailId)
       if (target) void openInboxLetter(target)
@@ -155,11 +173,34 @@ async function loadLetters(): Promise<void> {
   } catch (err) {
     error.value = ipcErrorMessage(err)
   } finally {
-    loading.value = false
+    loaded.value = true
   }
 }
 
 watch([projectFilter, () => props.state.unreadCount], () => void loadLetters())
+watch(
+  () => [props.targetProjectId, props.targetMailId, mailboxStatus.openSeq],
+  async ([nextProjectId, nextMailId]) => {
+    if (!nextProjectId && !nextMailId) return
+    tab.value = 'inbox'
+    if (
+      typeof nextProjectId === 'string' &&
+      nextProjectId &&
+      projectFilter.value !== nextProjectId
+    ) {
+      projectFilter.value = nextProjectId
+      return
+    }
+    if (typeof nextMailId === 'string' && nextMailId) {
+      const existing = inbox.value.find((l) => l.mailId === nextMailId)
+      if (existing) {
+        await openInboxLetter(existing)
+      } else {
+        await loadLetters()
+      }
+    }
+  }
+)
 onMounted(() => void loadLetters())
 
 async function openInboxLetter(letter: MailboxInboxLetter): Promise<void> {
@@ -262,7 +303,7 @@ async function sendDraft(draft: MailboxDraft): Promise<void> {
   const key = draftKey(draft)
   const dest = draftDest[key]
   if (!dest) {
-    error.value = 'Pick a reader or paired contact before sending.'
+    error.value = 'Pick a contact before sending.'
     return
   }
   busy.value = true
@@ -349,6 +390,7 @@ function imageDataUrl(content: MailboxPartContent): string {
         <AppSwitcher
           size="sm"
           framed
+          searchable
           :items="projectItems"
           :active-id="projectFilter"
           placeholder="All projects"
@@ -375,13 +417,33 @@ function imageDataUrl(content: MailboxPartContent): string {
       </template>
     </AppBanner>
 
-    <div class="settings-scroll">
+    <div
+      class="letters-body"
+      :class="tab === 'inbox' && inbox.length > 0 ? 'letters-body--split' : 'settings-scroll'"
+    >
       <template v-if="tab === 'inbox'">
-        <p v-if="loading && inbox.length === 0" class="settings-text">Loading inbox...</p>
+        <AppEmptyState v-if="!loaded" layout="fill" loading title="Loading inbox" />
+        <AppEmptyState
+          v-else-if="
+            inbox.length === 0 && !state.linkStatus.configured && !state.localStatus.running
+          "
+          layout="fill"
+          :icon="mailboxIcon"
+          title="No connection yet"
+          detail="Connect Sankasten Link or open a self-hosted tunnel to receive letters and replies."
+        >
+          <template #action>
+            <AppButton size="sm" variant="primary" @click="emit('navigate', 'connection')">
+              Open Connection
+            </AppButton>
+          </template>
+        </AppEmptyState>
         <AppEmptyState
           v-else-if="inbox.length === 0"
-          title="No letters in Inbox."
-          detail="Incoming letters and reader replies arrive here."
+          layout="fill"
+          :icon="mailboxIcon"
+          title="Inbox is empty"
+          detail="Incoming letters and replies arrive here."
         />
         <div v-else class="inbox-split">
           <ul class="letter-list">
@@ -402,7 +464,7 @@ function imageDataUrl(content: MailboxPartContent): string {
               <div class="letter-item-meta">
                 <span>{{ letter.fromLabel }}</span>
                 <span>{{ projectName(letter.projectId) }}</span>
-                <span>{{ letter.transport === 'link' ? 'Link' : 'ngrok' }}</span>
+                <span>{{ letter.transport === 'link' ? 'Link' : 'Tunnel' }}</span>
               </div>
               <p v-if="letter.intent" class="letter-item-intent">{{ letter.intent }}</p>
             </li>
@@ -421,7 +483,7 @@ function imageDataUrl(content: MailboxPartContent): string {
                     {{ selectedInboxLetter.title || selectedInboxLetter.mailId }}
                   </h5>
                   <AppChip tone="info">
-                    {{ selectedInboxLetter.transport === 'link' ? 'Link' : 'ngrok' }}
+                    {{ selectedInboxLetter.transport === 'link' ? 'Link' : 'Tunnel' }}
                   </AppChip>
                   <AppChip>{{ letterTypeLabel(selectedInboxLetter.type) }}</AppChip>
                 </div>
@@ -467,11 +529,13 @@ function imageDataUrl(content: MailboxPartContent): string {
       </template>
 
       <template v-else-if="tab === 'drafts'">
-        <p v-if="loading && drafts.length === 0" class="settings-text">Loading drafts...</p>
+        <AppEmptyState v-if="!loaded" layout="fill" loading title="Loading drafts" />
         <AppEmptyState
           v-else-if="drafts.length === 0"
-          title="No drafts found."
-          detail="Drafts written into biblio/mailbox/out appear here ready to send."
+          layout="fill"
+          :icon="mailboxIcon"
+          title="No drafts"
+          detail="Drafts written to biblio/mailbox/out appear here ready to send."
         />
         <div v-else class="cards-stack">
           <div v-for="draft in drafts" :key="draftKey(draft)" class="letter-card">
@@ -508,8 +572,8 @@ function imageDataUrl(content: MailboxPartContent): string {
                   size="sm"
                   :items="destinationItems"
                   :active-id="draftDest[draftKey(draft)] ?? null"
-                  placeholder="Pick a reader or paired contact"
-                  empty-text="No active readers or paired contacts yet."
+                  placeholder="Pick a contact"
+                  empty-text="No contacts yet. Add one in Contacts."
                   @select="(id) => selectDestination(draft, id)"
                 />
               </div>
@@ -548,17 +612,23 @@ function imageDataUrl(content: MailboxPartContent): string {
       </template>
 
       <template v-else>
-        <p v-if="loading && sent.length === 0" class="settings-text">Loading sent letters...</p>
+        <AppEmptyState v-if="!loaded" layout="fill" loading title="Loading sent letters" />
         <AppEmptyState
           v-else-if="sent.length === 0"
-          title="No sent letters yet."
-          detail="Sent letters, delivery receipts, per part read marks, and replies appear here."
+          layout="fill"
+          :icon="mailboxIcon"
+          title="No sent letters"
+          detail="Sent letters, read marks, and replies appear here."
         />
         <div v-else class="cards-stack">
-          <div v-for="letter in sent" :key="mailKey(letter.projectId, letter.mailId)" class="letter-card">
+          <div
+            v-for="letter in sent"
+            :key="mailKey(letter.projectId, letter.mailId)"
+            class="letter-card"
+          >
             <div class="card-head">
               <span class="settings-row-title">{{ letter.title || letter.mailId }}</span>
-              <AppChip tone="info">{{ letter.transport === 'link' ? 'Link' : 'ngrok' }}</AppChip>
+              <AppChip tone="info">{{ letter.transport === 'link' ? 'Link' : 'Tunnel' }}</AppChip>
               <AppChip>{{ letterTypeLabel(letter.type) }}</AppChip>
               <span class="settings-row-meta">
                 To {{ letter.toLabel }} in {{ projectName(letter.projectId) }}
@@ -674,6 +744,16 @@ function imageDataUrl(content: MailboxPartContent): string {
   margin: 0;
   color: var(--color-success);
   font-size: var(--text-xs);
+}
+
+.letters-body--split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-default);
+  overflow: hidden;
 }
 
 .inbox-split {

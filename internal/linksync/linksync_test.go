@@ -5,14 +5,22 @@ package linksync
 
 import (
 	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/faizalv/lemongrass/internal/link"
+	"github.com/faizalv/lemongrass/internal/project"
 )
 
 func TestNormalizeOrigin(t *testing.T) {
@@ -251,4 +259,198 @@ func TestMergeTreesBinaryDeleteModifyAndBlockingCheck(t *testing.T) {
 		t.Fatalf("TheirsPath = %q, want dir/a.theirs-3.png", got)
 	}
 	_ = strings.TrimSpace
+}
+
+func TestSyncProjectConcurrentUploadsProgressAndErrorRecovery(t *testing.T) {
+	accID := link.NewID()
+	objID := link.NewID()
+	devID := link.NewID()
+	_, priv, _ := link.GenerateKeyPair()
+
+	var (
+		mu          sync.Mutex
+		blobs       = map[string][]byte{}
+		latestVer   = 0
+		inFlight    atomic.Int32
+		maxInFlight atomic.Int32
+		failHash    atomic.Value
+	)
+	failHash.Store("")
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/objects/{id}", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		latest := latestVer
+		mu.Unlock()
+		b, err := link.Encode(link.Object{
+			Versioned: link.Current(),
+			ID:        objID,
+			AccountID: accID,
+			Name:      "demo",
+			Latest:    latest,
+			CreatedAt: time.Now().UTC(),
+		})
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		w.Write(b)
+	})
+	mux.HandleFunc("POST /v1/objects/missing", func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var req link.MissingFilesRequest
+		if err := link.Decode(raw, &req); err != nil {
+			http.Error(w, `{"error":"bad"}`, 400)
+			return
+		}
+		mu.Lock()
+		var missing []string
+		for _, f := range req.Files {
+			if _, ok := blobs[f.Hash]; !ok {
+				missing = append(missing, f.Hash)
+			}
+		}
+		mu.Unlock()
+		b, _ := link.Encode(link.MissingFilesResponse{Versioned: link.Current(), Missing: missing})
+		w.Write(b)
+	})
+	mux.HandleFunc("PUT /v1/objects/blobs/{hash}", func(w http.ResponseWriter, r *http.Request) {
+		hash := r.PathValue("hash")
+		cur := inFlight.Add(1)
+		for {
+			prev := maxInFlight.Load()
+			if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		defer inFlight.Add(-1)
+
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(40 * time.Millisecond):
+		}
+		if failHash.Load().(string) == hash {
+			http.Error(w, `{"error":"injected upload failure"}`, http.StatusInternalServerError)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		blobs[hash] = raw
+		mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+	})
+	mux.HandleFunc("POST /v1/objects/{id}/versions", func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var ver link.ObjectVersion
+		if err := link.Decode(raw, &ver); err != nil {
+			http.Error(w, `{"error":"bad ver"}`, 400)
+			return
+		}
+		mu.Lock()
+		latestVer = ver.Number
+		mu.Unlock()
+		b, _ := link.Encode(ver)
+		w.WriteHeader(http.StatusCreated)
+		w.Write(b)
+	})
+
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	cl := link.NewClient(ts.URL)
+	cl.SetCredentials(devID, priv, "tok-sync", time.Now().Add(time.Hour), nil)
+
+	projDir := t.TempDir()
+	const fileCount = 12
+	var badHash string
+	for i := range fileCount {
+		content := fmt.Appendf(nil, "note %d content\n", i)
+		p := filepath.Join(projDir, "biblio", "books", "demo", fmt.Sprintf("f%02d.md", i))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if i == 3 {
+			badHash = link.HashContent(content)
+		}
+	}
+
+	proj := project.Project{ID: "proj-demo", Name: "Demo", Path: projDir}
+	st := &ProjectSyncState{ObjectID: objID, ObjectName: "demo"}
+
+	// First attempt injects a failure on one blob and verifies clean error reporting.
+	failHash.Store(badHash)
+	var errEvents []SyncProgress
+	_, err := SyncProjectWithOptions(context.Background(), cl, devID, "desk", proj, st, SyncOptions{
+		Concurrency: 4,
+		OnProgress:  func(p SyncProgress) { errEvents = append(errEvents, p) },
+	})
+	if err == nil {
+		t.Fatal("expected sync error on injected blob failure")
+	}
+	if st.LastError == "" {
+		t.Fatal("expected st.LastError to be populated after failure")
+	}
+	if len(errEvents) == 0 || errEvents[len(errEvents)-1].Phase != PhaseError {
+		t.Fatalf("expected final progress event PhaseError, got %+v", errEvents)
+	}
+
+	// Clear injected failure and retry once server handlers from the canceled run drain.
+	failHash.Store("")
+	for deadline := time.Now().Add(time.Second); inFlight.Load() > 0 && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	maxInFlight.Store(0)
+	// Add 10 fresh files so all 4 workers stay busy on the retry.
+	for i := fileCount; i < fileCount+10; i++ {
+		content := fmt.Appendf(nil, "retry note %d\n", i)
+		p := filepath.Join(projDir, "biblio", "books", "demo", fmt.Sprintf("f%02d.md", i))
+		if err := os.WriteFile(p, content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var events []SyncProgress
+	res, err := SyncProjectWithOptions(context.Background(), cl, devID, "desk", proj, st, SyncOptions{
+		Concurrency: 4,
+		OnProgress:  func(p SyncProgress) { events = append(events, p) },
+	})
+	if err != nil {
+		t.Fatalf("retry SyncProjectWithOptions failed: %v", err)
+	}
+	if !res.Pushed || res.NewBase != 1 || st.LastError != "" {
+		t.Fatalf("unexpected sync result: res=%+v lastErr=%q", res, st.LastError)
+	}
+	peak := maxInFlight.Load()
+	if peak < 2 || peak > 4 {
+		t.Fatalf("expected bounded concurrency in [2,4], got peak=%d", peak)
+	}
+
+	seenPhases := map[SyncPhase]bool{}
+	lastUploadDone := -1
+	uploadTotal := 0
+	for _, ev := range events {
+		seenPhases[ev.Phase] = true
+		if ev.Phase == PhaseUploading {
+			if ev.Done < lastUploadDone {
+				t.Fatalf("non-monotonic upload progress: %d after %d", ev.Done, lastUploadDone)
+			}
+			lastUploadDone = ev.Done
+			uploadTotal = ev.Total
+		}
+	}
+	for _, want := range []SyncPhase{PhaseScanning, PhaseUploading, PhasePushing, PhaseDone} {
+		if !seenPhases[want] {
+			t.Fatalf("missing expected progress phase %q in %+v", want, events)
+		}
+	}
+	if uploadTotal == 0 || lastUploadDone != uploadTotal {
+		t.Fatalf("expected upload progress to reach %d/%d, got %d/%d", uploadTotal, uploadTotal, lastUploadDone, uploadTotal)
+	}
+	if events[len(events)-1].Phase != PhaseDone {
+		t.Fatalf("expected last progress event PhaseDone, got %+v", events[len(events)-1])
+	}
 }

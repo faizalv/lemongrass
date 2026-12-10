@@ -2,13 +2,13 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { AppModal, AppNavItem } from '@sankasten/ui'
+import MailboxConnectionSection from './mailbox/MailboxConnectionSection.vue'
 import MailboxContactsSection from './mailbox/MailboxContactsSection.vue'
+import MailboxIcon from './mailbox/MailboxIcon.vue'
 import MailboxLettersSection from './mailbox/MailboxLettersSection.vue'
-import MailboxReadersSection from './mailbox/MailboxReadersSection.vue'
 import MailboxSyncSection from './mailbox/MailboxSyncSection.vue'
-import MailboxTransportsSection from './mailbox/MailboxTransportsSection.vue'
 import { ipcErrorMessage } from '../mailboxFormat'
 import { mailboxStatus, type MailboxSection } from '../mailboxStatus'
 import type { MailboxState } from '../../../preload/types'
@@ -27,10 +27,9 @@ const error = ref('')
 
 const sections: { id: MailboxSection; label: string }[] = [
   { id: 'letters', label: 'Letters' },
-  { id: 'readers', label: 'Readers' },
   { id: 'contacts', label: 'Contacts' },
   { id: 'sync', label: 'Sync' },
-  { id: 'transports', label: 'Transports' }
+  { id: 'connection', label: 'Connection' }
 ]
 
 const hasAddressNotice = computed(() =>
@@ -39,6 +38,24 @@ const hasAddressNotice = computed(() =>
 
 const activeProjectAhead = computed(
   () => !!mailboxStatus.aheadByProject[props.activeProjectId]?.ahead
+)
+
+const connectionNavState = computed((): string | undefined => {
+  if (!state.value) return undefined
+  const link = state.value.linkStatus
+  const local = state.value.localStatus
+  if (link.connected) return 'Online'
+  if (link.connecting || local.connecting) return 'Connecting'
+  if (local.running) return 'Tunnel'
+  if (link.configured) return 'Offline'
+  return 'Off'
+})
+
+watch(
+  () => mailboxStatus.initialSection,
+  (next) => {
+    section.value = next
+  }
 )
 
 async function refresh(): Promise<void> {
@@ -53,6 +70,10 @@ async function refresh(): Promise<void> {
 function onStateUpdate(next: MailboxState): void {
   state.value = next
   error.value = ''
+}
+
+function navigateTo(next: MailboxSection): void {
+  section.value = next
 }
 
 let unsubChanged: (() => void) | undefined
@@ -76,17 +97,22 @@ onUnmounted(() => {
           v-for="item in sections"
           :key="item.id"
           :label="item.label"
+          :state="item.id === 'connection' ? connectionNavState : undefined"
           :active="section === item.id"
-          :count="item.id === 'letters' && state && state.unreadCount > 0 ? state.unreadCount : undefined"
+          :count="
+            item.id === 'letters' && state && state.unreadCount > 0 ? state.unreadCount : undefined
+          "
           :dot="
-            item.id === 'readers' && hasAddressNotice
-              ? 'Reader token used from several addresses'
+            item.id === 'contacts' && hasAddressNotice
+              ? 'External MCP token used from several addresses'
               : item.id === 'sync' && activeProjectAhead
                 ? 'Server is ahead'
                 : undefined
           "
           @click="section = item.id"
-        />
+        >
+          <template #icon><MailboxIcon :name="item.id" /></template>
+        </AppNavItem>
       </aside>
 
       <section v-if="!state" class="settings-section">
@@ -101,17 +127,14 @@ onUnmounted(() => {
         :target-project-id="mailboxStatus.targetProjectId"
         :target-mail-id="mailboxStatus.targetMailId"
         @refresh="refresh"
-      />
-      <MailboxReadersSection
-        v-else-if="section === 'readers'"
-        :state="state"
-        @refresh="refresh"
-        @state-update="onStateUpdate"
+        @navigate="navigateTo"
       />
       <MailboxContactsSection
         v-else-if="section === 'contacts'"
         :state="state"
         @refresh="refresh"
+        @state-update="onStateUpdate"
+        @navigate="navigateTo"
       />
       <MailboxSyncSection
         v-else-if="section === 'sync'"
@@ -119,8 +142,9 @@ onUnmounted(() => {
         :active-project-id="activeProjectId"
         :target-project-id="mailboxStatus.targetProjectId"
         @refresh="refresh"
+        @navigate="navigateTo"
       />
-      <MailboxTransportsSection
+      <MailboxConnectionSection
         v-else
         :state="state"
         @refresh="refresh"

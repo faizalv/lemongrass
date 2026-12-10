@@ -25,6 +25,14 @@ import {
 import { shellTitles } from './shellRegistry'
 import { cleanTitle, tabParts, type NamePart } from './tabNames'
 import { closeReminderFor, idleTaskReminderFor, largeIdleReminderFor } from './closeReminder'
+import { mailboxStatus, noteMailboxNoticeArrived, openMailboxModal } from './mailboxStatus'
+import {
+  BRIEF_PULSE_MS,
+  mailboxTargetForNotice,
+  noticePulseTier,
+  resolveHeaderPulse,
+  type HeaderPulseTier
+} from './notificationTiers'
 import { vaultSession } from './vaultSession'
 import { approvals, openApprovals } from './workgroups'
 import {
@@ -65,6 +73,36 @@ export const center = reactive({
   asks: [] as Ask[],
   projects: [] as Project[]
 })
+
+export const headerPulse = reactive({
+  briefActive: false,
+  briefSeq: 0
+})
+
+let briefTimer: ReturnType<typeof setTimeout> | undefined
+let feedInitialized = false
+const seenNoticeTimes = new Map<string, number>()
+
+function triggerBriefPulse(): void {
+  clearTimeout(briefTimer)
+  headerPulse.briefSeq++
+  headerPulse.briefActive = true
+  briefTimer = setTimeout(() => {
+    headerPulse.briefActive = false
+  }, BRIEF_PULSE_MS)
+}
+
+export function currentHeaderPulseTier(): HeaderPulseTier {
+  return resolveHeaderPulse({
+    waitingAsks: askState.count.waiting,
+    pendingApprovals: approvals.pending.length,
+    mailboxUnreadCount: mailboxStatus.unreadCount,
+    mailboxNoticePending: mailboxStatus.noticePending,
+    mailboxOpen: mailboxStatus.modalOpen,
+    mailboxPulseAcked: mailboxStatus.pulseAcked,
+    briefActive: headerPulse.briefActive
+  })
+}
 
 let host: CenterHost | null = null
 let started = false
@@ -189,6 +227,18 @@ export function sentenceOf(item: Notice): NamePart[] {
           : `${action} failed${where}.`
       )
     }
+    case 'mailbox-letter':
+      return line(
+        item.projectPath ? `A new letter arrived${where}.` : 'A new letter arrived in your Mailbox.'
+      )
+    case 'mailbox-reply':
+      return line(
+        item.projectPath ? `A reply arrived${where}.` : 'A reply arrived in your Mailbox.'
+      )
+    case 'mailbox-notice':
+      return line(
+        'An external MCP token was used from several addresses. Rotate the token if it was shared.'
+      )
     case 'popup':
       return line(item.detail ?? '')
   }
@@ -228,6 +278,22 @@ async function goTo(item: Notice): Promise<void> {
     case 'conflict-submitted': {
       const project = await showProject(item.projectPath)
       if (project && item.subject) openConflict(project, item.subject)
+      return
+    }
+    case 'mailbox-letter':
+    case 'mailbox-reply':
+    case 'mailbox-notice': {
+      const target = mailboxTargetForNotice(item)
+      if (!target) return
+      // MailboxModal mounts inside SidebarRail, which needs an active project.
+      if (!host?.activeProjectId()) {
+        const project =
+          center.projects.find((p) => p.id === target.projectId) ??
+          projectOf(item.projectPath) ??
+          center.projects[0]
+        if (project && host) await host.selectProject(project.id)
+      }
+      openMailboxModal(target)
       return
     }
     case 'popup':
@@ -517,8 +583,14 @@ function noteReminders(project: Project, tabId: string, focused: boolean, now: n
   )
 }
 
-// Unread reminder items color the bell like a waiting decision: each is the human's to act on.
-const ATTENTION_EVENTS = new Set(['task-close-due', 'task-idle', 'tab-large-idle'])
+// Unread reminder and Mailbox mail items color the bell like a waiting decision.
+const ATTENTION_EVENTS = new Set([
+  'task-close-due',
+  'task-idle',
+  'tab-large-idle',
+  'mailbox-letter',
+  'mailbox-reply'
+])
 
 export function attentionWaiting(): boolean {
   return center.items.some((item) => !item.read && ATTENTION_EVENTS.has(item.event))
@@ -560,15 +632,43 @@ async function pollTabs(): Promise<void> {
   for (const key of remindersNoted) if (!seen.has(key.split(':')[1])) remindersNoted.delete(key)
 }
 
+function syncNoticeItems(items: Notice[], initial: boolean): void {
+  center.items = items
+  if (initial || !feedInitialized) {
+    seenNoticeTimes.clear()
+    for (const item of items) seenNoticeTimes.set(item.id, item.createdAt)
+    feedInitialized = true
+    return
+  }
+  let hasNewBrief = false
+  let hasNewMailbox = false
+  const currentIds = new Set<string>()
+  for (const item of items) {
+    currentIds.add(item.id)
+    const prev = seenNoticeTimes.get(item.id) ?? 0
+    if (!item.read && item.createdAt > prev) {
+      const tier = noticePulseTier(item.event)
+      if (tier === 'continuous') hasNewMailbox = true
+      else if (tier === 'brief') hasNewBrief = true
+    }
+    seenNoticeTimes.set(item.id, item.createdAt)
+  }
+  for (const id of seenNoticeTimes.keys()) {
+    if (!currentIds.has(id)) seenNoticeTimes.delete(id)
+  }
+  if (hasNewMailbox) noteMailboxNoticeArrived()
+  if (hasNewBrief) triggerBriefPulse()
+}
+
 export function startNotificationFeed(): void {
   if (started) return
   started = true
   loadProjects()
   window.api.notifications
     .list()
-    .then((items) => (center.items = items))
+    .then((items) => syncNoticeItems(items, true))
     .catch(() => undefined)
-  window.api.notifications.onChanged((items) => (center.items = items))
+  window.api.notifications.onChanged((items) => syncNoticeItems(items, false))
   window.api.update
     .state()
     .then(onUpdate)

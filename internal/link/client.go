@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,10 +20,14 @@ import (
 )
 
 const (
-	ordinaryTimeout   = 30 * time.Second
-	transferTimeout   = 10 * time.Minute
-	sessionRefreshGap = 5 * time.Minute
-	maxErrorBody      = 4096
+	ordinaryTimeout    = 30 * time.Second
+	transferTimeout    = 10 * time.Minute
+	blobRequestTimeout = 2 * time.Minute
+	manifestTimeout    = 2 * time.Minute
+	responseHeaderWait = 45 * time.Second
+	sessionRefreshGap  = 5 * time.Minute
+	maxErrorBody       = 4096
+	maxDrainBody       = 64 * 1024
 )
 
 // APIError is returned when the Link server answers with a non-2xx HTTP status.
@@ -46,11 +51,15 @@ func IsStatus(err error, status int) bool {
 
 // Client speaks the Sankasten Link HTTP protocol (v: 1) with automatic 24h session refresh.
 type Client struct {
-	baseURL        string
-	ordinaryClient *http.Client
-	transferClient *http.Client
-	now            func() time.Time
+	baseURL         string
+	transport       *http.Transport
+	ordinaryClient  *http.Client
+	transferClient  *http.Client
+	blobTimeout     time.Duration
+	manifestTimeout time.Duration
+	now             func() time.Time
 
+	refreshMu    sync.Mutex
 	mu           sync.Mutex
 	deviceID     string
 	privKey      ed25519.PrivateKey
@@ -59,16 +68,48 @@ type Client struct {
 	onSession    func(Session)
 }
 
+func newHTTPTransport() *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.DialContext = (&net.Dialer{
+		Timeout:   15 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext
+	tr.TLSHandshakeTimeout = 15 * time.Second
+	tr.ResponseHeaderTimeout = responseHeaderWait
+	tr.IdleConnTimeout = 90 * time.Second
+	tr.MaxIdleConns = 32
+	tr.MaxIdleConnsPerHost = 16
+	tr.ForceAttemptHTTP2 = true
+	return tr
+}
+
 func NewClient(baseURL string) *Client {
 	if strings.TrimSpace(baseURL) == "" {
 		baseURL = DefaultServerURL
 	}
+	tr := newHTTPTransport()
 	return &Client{
-		baseURL:        strings.TrimRight(baseURL, "/"),
-		ordinaryClient: &http.Client{Timeout: ordinaryTimeout},
-		transferClient: &http.Client{Timeout: transferTimeout},
-		now:            time.Now,
+		baseURL:         strings.TrimRight(baseURL, "/"),
+		transport:       tr,
+		ordinaryClient:  &http.Client{Transport: tr, Timeout: ordinaryTimeout},
+		transferClient:  &http.Client{Transport: tr, Timeout: transferTimeout},
+		blobTimeout:     blobRequestTimeout,
+		manifestTimeout: manifestTimeout,
+		now:             time.Now,
 	}
+}
+
+// SetTransferTimeouts overrides per-blob and response-header timeouts (primarily for tests).
+func (c *Client) SetTransferTimeouts(blobTimeout, responseHeaderTimeout time.Duration) {
+	c.mu.Lock()
+	if blobTimeout > 0 {
+		c.blobTimeout = blobTimeout
+		c.manifestTimeout = blobTimeout
+	}
+	if responseHeaderTimeout > 0 && c.transport != nil {
+		c.transport.ResponseHeaderTimeout = responseHeaderTimeout
+	}
+	c.mu.Unlock()
 }
 
 func (c *Client) BaseURL() string { return c.baseURL }
@@ -94,6 +135,25 @@ func (c *Client) ClearCredentials() {
 
 // EnsureSession guarantees a live bearer token, signing in via Ed25519 challenge if needed.
 func (c *Client) EnsureSession(ctx context.Context, forceRefresh bool) (string, error) {
+	return c.ensureSession(ctx, forceRefresh, "")
+}
+
+func (c *Client) ensureSession(ctx context.Context, forceRefresh bool, failedToken string) (string, error) {
+	if !forceRefresh {
+		c.mu.Lock()
+		token := c.sessionToken
+		exp := c.sessionExp
+		now := c.now()
+		c.mu.Unlock()
+		if token != "" && now.Add(sessionRefreshGap).Before(exp) {
+			return token, nil
+		}
+	}
+
+	// Serialize refresh so concurrent blob workers share one challenge/signin round-trip.
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+
 	c.mu.Lock()
 	token := c.sessionToken
 	exp := c.sessionExp
@@ -103,7 +163,8 @@ func (c *Client) EnsureSession(ctx context.Context, forceRefresh bool) (string, 
 	now := c.now()
 	c.mu.Unlock()
 
-	if !forceRefresh && token != "" && now.Add(sessionRefreshGap).Before(exp) {
+	stillFresh := token != "" && now.Add(sessionRefreshGap).Before(exp)
+	if stillFresh && (!forceRefresh || (failedToken != "" && token != failedToken)) {
 		return token, nil
 	}
 	if devID == "" || len(priv) != ed25519.PrivateKeySize {
@@ -230,6 +291,10 @@ func (c *Client) ApproveDevice(ctx context.Context, code, pendingID string) (Dev
 
 func (c *Client) RevokeDevice(ctx context.Context, deviceID string) error {
 	return c.doJSON(ctx, true, false, http.MethodPost, "/v1/devices/"+url.PathEscape(deviceID)+"/revoke", nil, nil)
+}
+
+func (c *Client) DeleteDevice(ctx context.Context, deviceID string) error {
+	return c.doJSON(ctx, true, false, http.MethodDelete, "/v1/devices/"+url.PathEscape(deviceID), nil, nil)
 }
 
 func (c *Client) AddContact(ctx context.Context, peer, email string) (ContactStatus, error) {
@@ -424,10 +489,32 @@ func (c *Client) GetObject(ctx context.Context, id string) (Object, error) {
 	return out, nil
 }
 
+func (c *Client) withBlobTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	c.mu.Lock()
+	d := c.blobTimeout
+	c.mu.Unlock()
+	if d <= 0 {
+		d = blobRequestTimeout
+	}
+	return context.WithTimeout(ctx, d)
+}
+
+func (c *Client) withManifestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	c.mu.Lock()
+	d := c.manifestTimeout
+	c.mu.Unlock()
+	if d <= 0 {
+		d = manifestTimeout
+	}
+	return context.WithTimeout(ctx, d)
+}
+
 func (c *Client) MissingFiles(ctx context.Context, files []FileEntry) ([]string, error) {
+	reqCtx, cancel := c.withManifestTimeout(ctx)
+	defer cancel()
 	var out MissingFilesResponse
 	req := MissingFilesRequest{Versioned: Current(), Files: files}
-	if err := c.doJSON(ctx, true, true, http.MethodPost, "/v1/objects/missing", req, &out); err != nil {
+	if err := c.doJSON(reqCtx, true, true, http.MethodPost, "/v1/objects/missing", req, &out); err != nil {
 		return nil, err
 	}
 	return out.Missing, nil
@@ -435,8 +522,10 @@ func (c *Client) MissingFiles(ctx context.Context, files []FileEntry) ([]string,
 
 // UploadBlob uploads raw file bytes under hash; 201 and 409 both succeed.
 func (c *Client) UploadBlob(ctx context.Context, hash, relPath string, data []byte) error {
-	return c.withAuthRetry(ctx, func(token string) (*http.Response, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.baseURL+"/v1/objects/blobs/"+url.PathEscape(hash), bytes.NewReader(data))
+	reqCtx, cancel := c.withBlobTimeout(ctx)
+	defer cancel()
+	return c.withAuthRetry(reqCtx, func(token string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodPut, c.baseURL+"/v1/objects/blobs/"+url.PathEscape(hash), bytes.NewReader(data))
 		if err != nil {
 			return nil, err
 		}
@@ -452,9 +541,11 @@ func (c *Client) UploadBlob(ctx context.Context, hash, relPath string, data []by
 }
 
 func (c *Client) DownloadBlob(ctx context.Context, hash string) ([]byte, error) {
+	reqCtx, cancel := c.withBlobTimeout(ctx)
+	defer cancel()
 	var data []byte
-	err := c.withAuthRetry(ctx, func(token string) (*http.Response, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v1/objects/blobs/"+url.PathEscape(hash), nil)
+	err := c.withAuthRetry(reqCtx, func(token string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, c.baseURL+"/v1/objects/blobs/"+url.PathEscape(hash), nil)
 		if err != nil {
 			return nil, err
 		}
@@ -479,9 +570,11 @@ func (c *Client) DownloadBlob(ctx context.Context, hash string) ([]byte, error) 
 
 // PushVersion pushes a manifest version. On 409 Conflict it returns (ObjectVersion{}, latest, true, nil).
 func (c *Client) PushVersion(ctx context.Context, ver ObjectVersion) (ObjectVersion, int, bool, error) {
+	reqCtx, cancel := c.withManifestTimeout(ctx)
+	defer cancel()
 	ver.Versioned = Current()
 	var out ObjectVersion
-	err := c.doJSON(ctx, true, true, http.MethodPost, "/v1/objects/"+url.PathEscape(ver.ObjectID)+"/versions", ver, &out)
+	err := c.doJSON(reqCtx, true, true, http.MethodPost, "/v1/objects/"+url.PathEscape(ver.ObjectID)+"/versions", ver, &out)
 	if err == nil {
 		return out, out.Number, false, nil
 	}
@@ -496,16 +589,20 @@ func (c *Client) PushVersion(ctx context.Context, ver ObjectVersion) (ObjectVers
 }
 
 func (c *Client) GetLatestVersion(ctx context.Context, objectID string) (ObjectVersion, error) {
+	reqCtx, cancel := c.withManifestTimeout(ctx)
+	defer cancel()
 	var out ObjectVersion
-	if err := c.doJSON(ctx, true, true, http.MethodGet, "/v1/objects/"+url.PathEscape(objectID)+"/versions/latest", nil, &out); err != nil {
+	if err := c.doJSON(reqCtx, true, true, http.MethodGet, "/v1/objects/"+url.PathEscape(objectID)+"/versions/latest", nil, &out); err != nil {
 		return ObjectVersion{}, err
 	}
 	return out, nil
 }
 
 func (c *Client) GetVersion(ctx context.Context, objectID string, number int) (ObjectVersion, error) {
+	reqCtx, cancel := c.withManifestTimeout(ctx)
+	defer cancel()
 	var out ObjectVersion
-	if err := c.doJSON(ctx, true, true, http.MethodGet, fmt.Sprintf("/v1/objects/%s/versions/%d", url.PathEscape(objectID), number), nil, &out); err != nil {
+	if err := c.doJSON(reqCtx, true, true, http.MethodGet, fmt.Sprintf("/v1/objects/%s/versions/%d", url.PathEscape(objectID), number), nil, &out); err != nil {
 		return ObjectVersion{}, err
 	}
 	return out, nil
@@ -561,7 +658,10 @@ func (c *Client) doJSON(ctx context.Context, auth, transfer bool, method, path s
 		if err != nil {
 			return fmt.Errorf("link: %s %s: %w", method, path, err)
 		}
-		defer resp.Body.Close()
+		defer func() {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxDrainBody))
+			resp.Body.Close()
+		}()
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return parseAPIError(resp)
 		}
@@ -571,8 +671,9 @@ func (c *Client) doJSON(ctx context.Context, auth, transfer bool, method, path s
 }
 
 func (c *Client) withAuthRetry(ctx context.Context, send func(token string) (*http.Response, error), onOK func(*http.Response) error, extraOK ...int) error {
+	var failedToken string
 	for attempt := range 2 {
-		token, err := c.EnsureSession(ctx, attempt == 1)
+		token, err := c.ensureSession(ctx, attempt == 1, failedToken)
 		if err != nil {
 			return err
 		}
@@ -581,7 +682,9 @@ func (c *Client) withAuthRetry(ctx context.Context, send func(token string) (*ht
 			return fmt.Errorf("link: request failed: %w", err)
 		}
 		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxDrainBody))
 			resp.Body.Close()
+			failedToken = token
 			continue
 		}
 		ok := resp.StatusCode >= 200 && resp.StatusCode < 300
@@ -595,10 +698,13 @@ func (c *Client) withAuthRetry(ctx context.Context, send func(token string) (*ht
 		}
 		if !ok {
 			apiErr := parseAPIError(resp)
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxDrainBody))
 			resp.Body.Close()
 			return apiErr
 		}
 		err = onOK(resp)
+		// Drain remaining bytes so net/http can return the connection to the keep-alive pool.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxDrainBody))
 		resp.Body.Close()
 		return err
 	}

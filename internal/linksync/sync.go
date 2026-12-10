@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/faizalv/lemongrass/internal/atomicfile"
@@ -18,7 +19,38 @@ import (
 	"github.com/faizalv/lemongrass/internal/project"
 )
 
-const maxPushRetries = 5
+const (
+	maxPushRetries         = 5
+	defaultSyncConcurrency = 6
+)
+
+// SyncPhase identifies the current stage of a project sync run.
+type SyncPhase string
+
+const (
+	PhaseScanning  SyncPhase = "scanning"
+	PhasePulling   SyncPhase = "pulling"
+	PhaseUploading SyncPhase = "uploading"
+	PhasePushing   SyncPhase = "pushing"
+	PhaseDone      SyncPhase = "done"
+	PhaseError     SyncPhase = "error"
+)
+
+// SyncProgress reports live progress for one project sync.
+type SyncProgress struct {
+	ProjectID string    `json:"projectId"`
+	Phase     SyncPhase `json:"phase"`
+	Done      int       `json:"done"`
+	Total     int       `json:"total"`
+	Error     string    `json:"error,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// SyncOptions configures bounded blob transfer concurrency and progress callbacks.
+type SyncOptions struct {
+	Concurrency int
+	OnProgress  func(SyncProgress)
+}
 
 // ProjectSyncState persists one device's sync state for one project outside biblio/ (in link-state.json).
 type ProjectSyncState struct {
@@ -81,8 +113,37 @@ func CheckAhead(ctx context.Context, client *link.Client, st ProjectSyncState) (
 
 // SyncProject runs the conflict-driven pull-merge-push loop for one attached project.
 func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName string, proj project.Project, st *ProjectSyncState) (SyncResult, error) {
+	return SyncProjectWithOptions(ctx, client, deviceID, deviceName, proj, st, SyncOptions{})
+}
+
+// SyncProjectWithOptions runs SyncProject with bounded concurrent blob transfers and live progress callbacks.
+func SyncProjectWithOptions(ctx context.Context, client *link.Client, deviceID, deviceName string, proj project.Project, st *ProjectSyncState, opts SyncOptions) (SyncResult, error) {
+	var progMu sync.Mutex
+	emit := func(phase SyncPhase, done, total int, errMsg string) {
+		if opts.OnProgress == nil {
+			return
+		}
+		progMu.Lock()
+		opts.OnProgress(SyncProgress{
+			ProjectID: proj.ID,
+			Phase:     phase,
+			Done:      done,
+			Total:     total,
+			Error:     errMsg,
+			UpdatedAt: time.Now().UTC(),
+		})
+		progMu.Unlock()
+	}
+	fail := func(res SyncResult, err error) (SyncResult, error) {
+		if st != nil {
+			st.LastError = err.Error()
+		}
+		emit(PhaseError, 0, 0, err.Error())
+		return res, err
+	}
+
 	if st == nil || st.ObjectID == "" {
-		return SyncResult{}, errors.New("linksync: project is not attached to an object")
+		return fail(SyncResult{}, errors.New("linksync: project is not attached to an object"))
 	}
 	if deviceName == "" {
 		deviceName = deviceID
@@ -91,11 +152,11 @@ func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName 
 	// Refuse to push while content markers or .theirs binary conflict copies still exist.
 	if blocking := UnresolvedBlockingConflicts(proj.Path, st.Conflicts); len(blocking) > 0 {
 		st.Conflicts = blocking
-		return SyncResult{
+		return fail(SyncResult{
 			NewBase:      st.LocalBase,
 			Conflicts:    blocking,
 			SkippedFiles: st.Skipped,
-		}, fmt.Errorf("linksync: %d unresolved conflict(s) block push", len(blocking))
+		}, fmt.Errorf("linksync: %d unresolved conflict(s) block push", len(blocking)))
 	}
 	st.Conflicts = nil
 
@@ -105,11 +166,20 @@ func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName 
 		SkippedFiles: []SkippedFile{},
 	}
 
+	concurrency := opts.Concurrency
+	if concurrency <= 0 {
+		concurrency = defaultSyncConcurrency
+	}
+	biblioRoot := filepath.Join(proj.Path, "biblio")
+
 	for attempt := 0; attempt < maxPushRetries; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return fail(res, fmt.Errorf("linksync: %w", err))
+		}
+		emit(PhaseScanning, 0, 0, "")
 		scan, err := ScanBiblio(proj.Path, st.HashCache, st.LastSynced)
 		if err != nil {
-			st.LastError = err.Error()
-			return res, err
+			return fail(res, err)
 		}
 		st.HashCache = scan.Cache
 		st.Skipped = scan.Skipped
@@ -117,8 +187,7 @@ func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName 
 
 		obj, err := client.GetObject(ctx, st.ObjectID)
 		if err != nil {
-			st.LastError = err.Error()
-			return res, err
+			return fail(res, err)
 		}
 		if obj.Name != "" {
 			st.ObjectName = obj.Name
@@ -126,10 +195,12 @@ func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName 
 
 		var serverFiles []link.FileEntry
 		if obj.Latest > st.LocalBase {
-			pulledVer, dlCount, conflicts, err := pullAndMerge(ctx, client, proj.Path, deviceName, st, scan.Skipped)
+			emit(PhasePulling, 0, 0, "")
+			pulledVer, dlCount, conflicts, err := pullAndMerge(ctx, client, proj.Path, deviceName, st, scan.Skipped, concurrency, func(done, total int) {
+				emit(PhasePulling, done, total, "")
+			})
 			if err != nil {
-				st.LastError = err.Error()
-				return res, err
+				return fail(res, err)
 			}
 			res.Pulled = true
 			res.DownloadedBlobs += dlCount
@@ -149,13 +220,14 @@ func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName 
 				st.Conflicts = blocking
 				st.LastSyncAt = time.Now().UTC()
 				st.LastError = ""
+				emit(PhaseDone, 0, 0, "")
 				return res, nil
 			}
 			// Re-scan after writing merged tree so hashes and manifest reflect the merged disk state.
+			emit(PhaseScanning, 0, 0, "")
 			scan, err = ScanBiblio(proj.Path, st.HashCache, st.LastSynced)
 			if err != nil {
-				st.LastError = err.Error()
-				return res, err
+				return fail(res, err)
 			}
 			st.HashCache = scan.Cache
 			st.Skipped = scan.Skipped
@@ -169,15 +241,15 @@ func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName 
 			st.LastSyncAt = time.Now().UTC()
 			st.LastError = ""
 			res.NewBase = st.LocalBase
+			emit(PhaseDone, 0, 0, "")
 			return res, nil
 		}
 
-		// Ask server which content hashes it lacks and upload them.
+		// Ask server which content hashes it lacks and upload them concurrently.
 		if len(scan.Files) > 0 {
 			missing, err := client.MissingFiles(ctx, scan.Files)
 			if err != nil {
-				st.LastError = err.Error()
-				return res, err
+				return fail(res, err)
 			}
 			pathByHash := make(map[string]string, len(scan.Files))
 			for _, f := range scan.Files {
@@ -187,25 +259,33 @@ func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName 
 			for _, sk := range scan.Skipped {
 				skippedSet[sk.Path] = true
 			}
+			seen := make(map[string]bool, len(missing))
+			jobs := make([]uploadJob, 0, len(missing))
 			for _, h := range missing {
+				if seen[h] {
+					continue
+				}
 				rel, ok := pathByHash[h]
 				if !ok || skippedSet[rel] {
 					continue
 				}
-				raw, err := os.ReadFile(filepath.Join(proj.Path, "biblio", filepath.FromSlash(rel)))
+				seen[h] = true
+				jobs = append(jobs, uploadJob{hash: h, rel: rel})
+			}
+			if len(jobs) > 0 {
+				emit(PhaseUploading, 0, len(jobs), "")
+				uploaded, err := uploadBlobs(ctx, client, biblioRoot, jobs, concurrency, func(done, total int) {
+					emit(PhaseUploading, done, total, "")
+				})
+				res.UploadedBlobs += uploaded
 				if err != nil {
-					st.LastError = err.Error()
-					return res, fmt.Errorf("linksync: reading %s for upload: %w", rel, err)
+					return fail(res, err)
 				}
-				if err := client.UploadBlob(ctx, h, rel, raw); err != nil {
-					st.LastError = err.Error()
-					return res, err
-				}
-				res.UploadedBlobs++
 			}
 		}
 
 		// Push new manifest version on st.LocalBase.
+		emit(PhasePushing, 0, 0, "")
 		pushed, _, conflicted, err := client.PushVersion(ctx, link.ObjectVersion{
 			Versioned: link.Current(),
 			ObjectID:  st.ObjectID,
@@ -216,8 +296,7 @@ func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName 
 			Files:     scan.Files,
 		})
 		if err != nil {
-			st.LastError = err.Error()
-			return res, err
+			return fail(res, err)
 		}
 		if conflicted {
 			continue
@@ -228,15 +307,191 @@ func SyncProject(ctx context.Context, client *link.Client, deviceID, deviceName 
 		st.LastError = ""
 		res.Pushed = true
 		res.NewBase = pushed.Number
+		emit(PhaseDone, 0, 0, "")
 		return res, nil
 	}
 
-	err := errors.New("linksync: push conflict retries exhausted")
-	st.LastError = err.Error()
-	return res, err
+	return fail(res, errors.New("linksync: push conflict retries exhausted"))
 }
 
-func pullAndMerge(ctx context.Context, client *link.Client, projectDir, deviceName string, st *ProjectSyncState, skipped []SkippedFile) (link.ObjectVersion, int, []Conflict, error) {
+type uploadJob struct {
+	hash string
+	rel  string
+}
+
+func uploadBlobs(ctx context.Context, client *link.Client, biblioRoot string, jobs []uploadJob, concurrency int, onStep func(done, total int)) (int, error) {
+	if len(jobs) == 0 {
+		return 0, nil
+	}
+	workers := concurrency
+	if workers <= 0 {
+		workers = defaultSyncConcurrency
+	}
+	if workers > len(jobs) {
+		workers = len(jobs)
+	}
+
+	uploadCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	jobCh := make(chan uploadJob)
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		uploaded int
+		firstErr error
+	)
+
+	setErr := func(err error) {
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+			cancel()
+		}
+		mu.Unlock()
+	}
+
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for job := range jobCh {
+				if uploadCtx.Err() != nil {
+					return
+				}
+				raw, err := os.ReadFile(filepath.Join(biblioRoot, filepath.FromSlash(job.rel)))
+				if err != nil {
+					setErr(fmt.Errorf("linksync: reading %s for upload: %w", job.rel, err))
+					return
+				}
+				if err := client.UploadBlob(uploadCtx, job.hash, job.rel, raw); err != nil {
+					setErr(err)
+					return
+				}
+				mu.Lock()
+				uploaded++
+				if onStep != nil {
+					onStep(uploaded, len(jobs))
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+
+dispatch:
+	for _, job := range jobs {
+		select {
+		case <-uploadCtx.Done():
+			break dispatch
+		case jobCh <- job:
+		}
+	}
+	close(jobCh)
+	wg.Wait()
+
+	if firstErr != nil {
+		return uploaded, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return uploaded, fmt.Errorf("linksync: %w", err)
+	}
+	return uploaded, nil
+}
+
+type downloadJob struct {
+	hash          string
+	allowNotFound bool
+}
+
+func downloadBlobs(ctx context.Context, client *link.Client, jobs []downloadJob, concurrency int, onStep func(done, total int)) (map[string][]byte, int, error) {
+	if len(jobs) == 0 {
+		return map[string][]byte{}, 0, nil
+	}
+	workers := concurrency
+	if workers <= 0 {
+		workers = defaultSyncConcurrency
+	}
+	if workers > len(jobs) {
+		workers = len(jobs)
+	}
+
+	dlCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	jobCh := make(chan downloadJob)
+	var (
+		wg         sync.WaitGroup
+		mu         sync.Mutex
+		fetched    = make(map[string][]byte, len(jobs))
+		completed  int
+		downloaded int
+		firstErr   error
+	)
+
+	setErr := func(err error) {
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+			cancel()
+		}
+		mu.Unlock()
+	}
+
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for job := range jobCh {
+				if dlCtx.Err() != nil {
+					return
+				}
+				b, err := client.DownloadBlob(dlCtx, job.hash)
+				if err != nil {
+					if job.allowNotFound && link.IsStatus(err, http.StatusNotFound) {
+						mu.Lock()
+						completed++
+						if onStep != nil {
+							onStep(completed, len(jobs))
+						}
+						mu.Unlock()
+						continue
+					}
+					setErr(err)
+					return
+				}
+				mu.Lock()
+				fetched[job.hash] = b
+				downloaded++
+				completed++
+				if onStep != nil {
+					onStep(completed, len(jobs))
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+
+dispatch:
+	for _, job := range jobs {
+		select {
+		case <-dlCtx.Done():
+			break dispatch
+		case jobCh <- job:
+		}
+	}
+	close(jobCh)
+	wg.Wait()
+
+	if firstErr != nil {
+		return fetched, downloaded, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return fetched, downloaded, fmt.Errorf("linksync: %w", err)
+	}
+	return fetched, downloaded, nil
+}
+
+func pullAndMerge(ctx context.Context, client *link.Client, projectDir, deviceName string, st *ProjectSyncState, skipped []SkippedFile, concurrency int, onDownload func(done, total int)) (link.ObjectVersion, int, []Conflict, error) {
 	theirsVer, err := client.GetLatestVersion(ctx, st.ObjectID)
 	if err != nil {
 		return link.ObjectVersion{}, 0, nil, err
@@ -291,23 +546,8 @@ func pullAndMerge(ctx context.Context, client *link.Client, projectDir, deviceNa
 		}
 	}
 
-	// Only load bytes for paths that actually differ between base, ours, and theirs.
-	blobCache := make(map[string][]byte)
-	downloads := 0
-	fetchBlob := func(hash string) ([]byte, error) {
-		if b, ok := blobCache[hash]; ok {
-			return b, nil
-		}
-		b, err := client.DownloadBlob(ctx, hash)
-		if err != nil {
-			return nil, err
-		}
-		blobCache[hash] = b
-		downloads++
-		return b, nil
-	}
-
 	biblioRoot := filepath.Join(projectDir, "biblio")
+	blobCache := make(map[string][]byte)
 	baseBytes := map[string][]byte{}
 	oursBytes := map[string][]byte{}
 	theirsBytes := map[string][]byte{}
@@ -332,41 +572,77 @@ func pullAndMerge(ctx context.Context, client *link.Client, projectDir, deviceNa
 	}
 	slices.Sort(needMergePaths)
 
+	// Read local copies first so identical hashes are served from disk without network fetches.
+	for _, p := range needMergePaths {
+		oF, hasO := oursMap[p]
+		if !hasO {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(biblioRoot, filepath.FromSlash(p)))
+		if err != nil {
+			return link.ObjectVersion{}, 0, nil, fmt.Errorf("linksync: reading local %s: %w", p, err)
+		}
+		oursBytes[p] = raw
+		blobCache[oF.Hash] = raw
+	}
+
+	// Collect unique remote blobs needed across theirs (required) and base (404-tolerant if pruned).
+	dlIndex := make(map[string]int)
+	dlJobs := make([]downloadJob, 0)
+	queueDownload := func(hash string, allowNotFound bool) {
+		if _, cached := blobCache[hash]; cached {
+			return
+		}
+		if idx, exists := dlIndex[hash]; exists {
+			if !allowNotFound {
+				dlJobs[idx].allowNotFound = false
+			}
+			return
+		}
+		dlIndex[hash] = len(dlJobs)
+		dlJobs = append(dlJobs, downloadJob{hash: hash, allowNotFound: allowNotFound})
+	}
 	for _, p := range needMergePaths {
 		bF, hasB := baseMap[p]
 		oF, hasO := oursMap[p]
 		tF, hasT := theirsMap[p]
-
-		if hasO {
-			raw, err := os.ReadFile(filepath.Join(biblioRoot, filepath.FromSlash(p)))
-			if err != nil {
-				return link.ObjectVersion{}, downloads, nil, fmt.Errorf("linksync: reading local %s: %w", p, err)
-			}
-			oursBytes[p] = raw
-			blobCache[oF.Hash] = raw
-		}
 		if hasT {
-			raw, err := fetchBlob(tF.Hash)
-			if err != nil {
-				return link.ObjectVersion{}, downloads, nil, err
-			}
-			theirsBytes[p] = raw
+			queueDownload(tF.Hash, false)
+		}
+		if hasB && !(hasO && bF.Hash == oF.Hash) && !(hasT && bF.Hash == tF.Hash) && !basePruned {
+			queueDownload(bF.Hash, true)
+		}
+	}
+
+	downloads := 0
+	if len(dlJobs) > 0 {
+		if onDownload != nil {
+			onDownload(0, len(dlJobs))
+		}
+		fetched, dlCount, err := downloadBlobs(ctx, client, dlJobs, concurrency, onDownload)
+		downloads = dlCount
+		if err != nil {
+			return link.ObjectVersion{}, downloads, nil, err
+		}
+		for h, b := range fetched {
+			blobCache[h] = b
+		}
+	}
+
+	for _, p := range needMergePaths {
+		bF, hasB := baseMap[p]
+		oF, hasO := oursMap[p]
+		tF, hasT := theirsMap[p]
+		if hasT {
+			theirsBytes[p] = blobCache[tF.Hash]
 		}
 		if hasB {
 			if hasO && bF.Hash == oF.Hash {
 				baseBytes[p] = oursBytes[p]
 			} else if hasT && bF.Hash == tF.Hash {
 				baseBytes[p] = theirsBytes[p]
-			} else if !basePruned {
-				raw, err := fetchBlob(bF.Hash)
-				if err != nil {
-					if !link.IsStatus(err, http.StatusNotFound) {
-						return link.ObjectVersion{}, downloads, nil, err
-					}
-					// Pruned base blob: omit from baseBytes so both sides conflict safely.
-				} else {
-					baseBytes[p] = raw
-				}
+			} else if raw, ok := blobCache[bF.Hash]; ok {
+				baseBytes[p] = raw
 			}
 		}
 	}

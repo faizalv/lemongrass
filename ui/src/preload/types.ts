@@ -1592,6 +1592,17 @@ export interface MailboxLinkNotice {
   at: string
 }
 
+export type MailboxSyncPhase = 'scanning' | 'pulling' | 'uploading' | 'pushing' | 'done' | 'error'
+
+export interface MailboxSyncProgress {
+  projectId: string
+  phase: MailboxSyncPhase
+  done: number
+  total: number
+  error?: string
+  updatedAt: string
+}
+
 export interface MailboxLinkStatus {
   configured: boolean
   serverUrl: string
@@ -1609,6 +1620,7 @@ export interface MailboxLinkStatus {
   unreadByProject: Record<string, number>
   servedPostcodes: string[]
   notices: MailboxLinkNotice[]
+  syncProgress?: Record<string, MailboxSyncProgress>
 }
 
 export interface MailboxProjectInfo {
@@ -1776,6 +1788,8 @@ export interface MailboxSyncStatus {
   skippedFiles: MailboxSkippedFile[]
   lastSyncAt?: string
   lastError?: string
+  syncing?: boolean
+  progress?: MailboxSyncProgress
 }
 
 export interface MailboxSyncCheck {
@@ -1800,7 +1814,7 @@ export interface MailboxSyncAutoMatch {
 }
 
 export interface MailboxOpenTarget {
-  section?: 'letters' | 'readers' | 'contacts' | 'sync' | 'transports'
+  section?: 'letters' | 'contacts' | 'sync' | 'connection'
   projectId?: string
   mailId?: string
   grantId?: string
@@ -2034,6 +2048,9 @@ export type NoticeEvent =
   | 'dep-problem'
   | 'vault-locked'
   | 'git-failed'
+  | 'mailbox-letter'
+  | 'mailbox-reply'
+  | 'mailbox-notice'
   | 'popup'
 
 export interface NoticeInput {

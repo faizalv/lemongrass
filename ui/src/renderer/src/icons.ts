@@ -76,6 +76,14 @@ export const mailboxIcon: IconShape[] = [
   { tag: 'path', attrs: { d: 'M2 4l5 3.6L12 4' } }
 ]
 
+// Two silhouettes: Mailbox contacts across Sankasten Link and external MCP clients.
+export const contactsIcon: IconShape[] = [
+  { tag: 'path', attrs: { d: 'M5.2 2.4a2 2 0 1 1 0 4a2 2 0 1 1 0-4' } },
+  { tag: 'path', attrs: { d: 'M1.6 11.8c0-2.1 1.6-3.4 3.6-3.4s3.6 1.3 3.6 3.4' } },
+  { tag: 'path', attrs: { d: 'M9.6 3.2a1.6 1.6 0 1 1 0 3.2' } },
+  { tag: 'path', attrs: { d: 'M10 8.8c1.4.3 2.4 1.3 2.4 3' } }
+]
+
 // A folder: the sidebar's Biblio and Files tree.
 export const filesIcon: IconShape[] = [
   {

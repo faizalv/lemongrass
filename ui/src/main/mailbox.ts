@@ -7,6 +7,7 @@ import { homedir, hostname } from 'os'
 import { join } from 'path'
 import { notify } from './appNotify'
 import { ipcConnect } from './ipcAddress'
+import { recordNotification } from './notifications'
 import {
   ZERO_TIME,
   aliasForProject,
@@ -19,6 +20,8 @@ import {
   mergeUnreadCounts,
   noticeForLinkHint,
   noticeForMailboxHint,
+  noticeInputForLinkHint,
+  noticeInputForMailboxHint,
   projectLocalReaders,
   removeLocalReader,
   revokeLocalReader,
@@ -36,6 +39,7 @@ import {
   sanitizePendingDevice,
   sanitizePostcode,
   sanitizeSentLetter,
+  sanitizeSyncProgress,
   sanitizeSyncResult,
   sanitizeSyncStatus,
   saveMailboxConfig,
@@ -174,12 +178,26 @@ const reconnectController = createReconnectController(async () => {
   notifyRendererChanged()
 })
 
+function resolveProjectContext(
+  projectId?: string,
+  fallbackName?: string
+): { path?: string; name?: string } {
+  const match = projectId ? loadRegistry().find((p) => p.id === projectId) : undefined
+  return {
+    path: match?.path,
+    name: match?.name || fallbackName
+  }
+}
+
 export function handleMailboxHint(
   hint: MailboxHintPayload,
   getWindow: () => BrowserWindow | undefined
 ): { ok: boolean } {
   const win = getWindow()
-  const notice = noticeForMailboxHint(hint)
+  const project = resolveProjectContext(hint.project_id, hint.project_name)
+  const record = noticeInputForMailboxHint(hint, project.path)
+  if (record) recordNotification(record)
+  const notice = noticeForMailboxHint(hint, project.name)
   if (notice && win && !win.isDestroyed()) notify(win, notice)
   notifyRendererChanged()
   return { ok: true }
@@ -190,7 +208,18 @@ export function handleLinkHint(
   getWindow: () => BrowserWindow | undefined
 ): { ok: boolean } {
   const win = getWindow()
-  const notice = noticeForLinkHint(hint)
+  if (hint.kind === 'sync_progress') {
+    const progress = sanitizeSyncProgress(hint, hint.project_id)
+    if (progress && win && !win.isDestroyed()) {
+      win.webContents.send('mailbox:sync-progress', progress)
+    }
+    if (progress?.phase === 'done' || progress?.phase === 'error') notifyRendererChanged()
+    return { ok: true }
+  }
+  const project = resolveProjectContext(hint.project_id, hint.project_name)
+  const record = noticeInputForLinkHint(hint, project.path)
+  if (record) recordNotification(record)
+  const notice = noticeForLinkHint(hint, project.name)
   if (notice && win && !win.isDestroyed()) notify(win, notice)
   notifyRendererChanged()
   return { ok: true }
@@ -424,6 +453,11 @@ export function registerMailboxHandlers(getWindow: () => BrowserWindow | undefin
     notifyRendererChanged()
   })
 
+  ipcMain.handle('mailbox:deviceDelete', async (_e, deviceId: string): Promise<void> => {
+    await callLinkDaemon({ op: 'device_delete', device_id: deviceId })
+    notifyRendererChanged()
+  })
+
   // Link reader grants
   ipcMain.handle('mailbox:linkReadersList', async (): Promise<MailboxLinkReader[]> => {
     const resp = await callLinkDaemon<{ grants?: unknown[] }>({ op: 'grants_list' })
@@ -532,13 +566,16 @@ export function registerMailboxHandlers(getWindow: () => BrowserWindow | undefin
       : []
   })
 
-  ipcMain.handle('mailbox:postcodeEnsure', async (_e, projectId: string): Promise<MailboxPostcode | null> => {
-    const resp = await callLinkDaemon<{ postcode?: unknown }>({
-      op: 'postcode_ensure',
-      project_id: projectId
-    })
-    return sanitizePostcode(resp.postcode)
-  })
+  ipcMain.handle(
+    'mailbox:postcodeEnsure',
+    async (_e, projectId: string): Promise<MailboxPostcode | null> => {
+      const resp = await callLinkDaemon<{ postcode?: unknown }>({
+        op: 'postcode_ensure',
+        project_id: projectId
+      })
+      return sanitizePostcode(resp.postcode)
+    }
+  )
 
   ipcMain.handle(
     'mailbox:postcodeShare',
@@ -555,18 +592,15 @@ export function registerMailboxHandlers(getWindow: () => BrowserWindow | undefin
   )
 
   // Letters: Drafts, Inbox, Sent, Send, Read marks
-  ipcMain.handle(
-    'mailbox:listDrafts',
-    async (_e, projectId?: string): Promise<MailboxDraft[]> => {
-      const resp = await callMailboxDaemon<{ drafts?: unknown[] }>({
-        op: 'list_drafts',
-        ...(projectId ? { project_id: projectId } : {})
-      })
-      return Array.isArray(resp.drafts)
-        ? resp.drafts.map(sanitizeDraft).filter((d): d is MailboxDraft => d !== null)
-        : []
-    }
-  )
+  ipcMain.handle('mailbox:listDrafts', async (_e, projectId?: string): Promise<MailboxDraft[]> => {
+    const resp = await callMailboxDaemon<{ drafts?: unknown[] }>({
+      op: 'list_drafts',
+      ...(projectId ? { project_id: projectId } : {})
+    })
+    return Array.isArray(resp.drafts)
+      ? resp.drafts.map(sanitizeDraft).filter((d): d is MailboxDraft => d !== null)
+      : []
+  })
 
   ipcMain.handle(
     'mailbox:listInbox',
@@ -576,9 +610,10 @@ export function registerMailboxHandlers(getWindow: () => BrowserWindow | undefin
           op: 'list_inbox',
           ...(projectId ? { project_id: projectId } : {})
         }),
-        callLinkDaemon<{ unreadIds?: Record<string, string[]> }>({ op: 'mail_unread' }, 5_000).catch(
-          () => ({ unreadIds: {} })
-        )
+        callLinkDaemon<{ unreadIds?: Record<string, string[]> }>(
+          { op: 'mail_unread' },
+          5_000
+        ).catch(() => ({ unreadIds: {} }))
       ])
       const letters = Array.isArray(inboxResp.letters)
         ? inboxResp.letters
@@ -670,13 +705,16 @@ export function registerMailboxHandlers(getWindow: () => BrowserWindow | undefin
       : []
   })
 
-  ipcMain.handle('mailbox:syncStatus', async (_e, projectId: string): Promise<MailboxSyncStatus> => {
-    const resp = await callLinkDaemon<{ sync?: unknown }>({
-      op: 'sync_status',
-      project_id: projectId
-    })
-    return sanitizeSyncStatus(resp.sync, projectId)
-  })
+  ipcMain.handle(
+    'mailbox:syncStatus',
+    async (_e, projectId: string): Promise<MailboxSyncStatus> => {
+      const resp = await callLinkDaemon<{ sync?: unknown }>({
+        op: 'sync_status',
+        project_id: projectId
+      })
+      return sanitizeSyncStatus(resp.sync, projectId)
+    }
+  )
 
   ipcMain.handle('mailbox:syncCheck', async (_e, projectId: string): Promise<MailboxSyncCheck> => {
     const resp = await callLinkDaemon<{

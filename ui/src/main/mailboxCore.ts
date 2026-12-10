@@ -2,14 +2,7 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import { createHash, randomBytes, randomUUID } from 'crypto'
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync
-} from 'fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import type * as net from 'net'
 import { join } from 'path'
 import type {
@@ -36,8 +29,11 @@ import type {
   MailboxSentLetter,
   MailboxSkippedFile,
   MailboxSyncConflict,
+  MailboxSyncPhase,
+  MailboxSyncProgress,
   MailboxSyncResult,
-  MailboxSyncStatus
+  MailboxSyncStatus,
+  NoticeInput
 } from '../preload/types'
 
 export const ZERO_TIME = '0001-01-01T00:00:00Z'
@@ -105,6 +101,7 @@ export interface SafeAppNotice {
 export interface MailboxHintPayload {
   kind?: string
   project_id?: string
+  project_name?: string
   mail_id?: string
   grant_id?: string
 }
@@ -112,7 +109,12 @@ export interface MailboxHintPayload {
 export interface LinkHintPayload {
   kind?: string
   project_id?: string
+  project_name?: string
   mail_id?: string
+  phase?: string
+  done?: number
+  total?: number
+  error?: string
 }
 
 export function emptyMailboxConfig(): MailboxConfig {
@@ -172,11 +174,14 @@ function normalizeConfig(raw: Record<string, unknown>): MailboxConfig {
   const provider: 'ngrok' | 'local' = rawTunnel.provider === 'local' ? 'local' : 'ngrok'
   const tunnel: MailboxTunnelConfig = {
     provider,
-    until: typeof rawTunnel.until === 'string' && rawTunnel.until ? rawTunnel.until : empty.tunnel.until,
+    until:
+      typeof rawTunnel.until === 'string' && rawTunnel.until ? rawTunnel.until : empty.tunnel.until,
     ...(typeof rawTunnel.authtoken === 'string' && rawTunnel.authtoken
       ? { authtoken: rawTunnel.authtoken }
       : {}),
-    ...(typeof rawTunnel.domain === 'string' && rawTunnel.domain ? { domain: rawTunnel.domain } : {}),
+    ...(typeof rawTunnel.domain === 'string' && rawTunnel.domain
+      ? { domain: rawTunnel.domain }
+      : {}),
     ...(typeof rawTunnel.localPort === 'number' && rawTunnel.localPort > 0
       ? { localPort: rawTunnel.localPort }
       : {})
@@ -244,7 +249,8 @@ function resolveExpiry(expiresAt?: string, days?: number, now = new Date()): str
     if (Number.isNaN(parsed.getTime())) throw new Error('mailbox: the expiry is not a valid date')
     return parsed.toISOString()
   }
-  const d = typeof days === 'number' && Number.isFinite(days) && days >= 1 ? days : DEFAULT_READER_DAYS
+  const d =
+    typeof days === 'number' && Number.isFinite(days) && days >= 1 ? days : DEFAULT_READER_DAYS
   return new Date(now.getTime() + d * DAY_MS).toISOString()
 }
 
@@ -500,7 +506,8 @@ export function sanitizeLinkStatus(raw: unknown): MailboxLinkStatus {
     unreadCount: num(r.unreadCount),
     unreadByProject: numberMap(r.unreadByProject),
     servedPostcodes: stringArray(r.servedPostcodes),
-    notices
+    notices,
+    syncProgress: sanitizeSyncProgressMap(r.syncProgress)
   }
 }
 
@@ -712,10 +719,54 @@ function sanitizeSkippedFiles(raw: unknown): MailboxSkippedFile[] {
     .filter((f) => f.path !== '')
 }
 
+const SYNC_PHASES = new Set<MailboxSyncPhase>([
+  'scanning',
+  'pulling',
+  'uploading',
+  'pushing',
+  'done',
+  'error'
+])
+
+export function sanitizeSyncProgress(
+  raw: unknown,
+  fallbackProjectId = ''
+): MailboxSyncProgress | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  const phase = str(r.phase) as MailboxSyncPhase
+  if (!SYNC_PHASES.has(phase)) return undefined
+  const projectId = str(r.projectId ?? r.project_id) || fallbackProjectId
+  if (!projectId) return undefined
+  return {
+    projectId,
+    phase,
+    done: Math.max(0, Math.floor(num(r.done))),
+    total: Math.max(0, Math.floor(num(r.total))),
+    error: optStr(r.error),
+    updatedAt: optStr(r.updatedAt ?? r.updated_at) ?? new Date().toISOString()
+  }
+}
+
+function sanitizeSyncProgressMap(raw: unknown): Record<string, MailboxSyncProgress> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const out: Record<string, MailboxSyncProgress> = {}
+  let count = 0
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const progress = sanitizeSyncProgress(value, key)
+    if (progress) {
+      out[progress.projectId] = progress
+      count++
+    }
+  }
+  return count > 0 ? out : undefined
+}
+
 export function sanitizeSyncStatus(raw: unknown, fallbackProjectId = ''): MailboxSyncStatus {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const projectId = str(r.projectId) || fallbackProjectId
   return {
-    projectId: str(r.projectId) || fallbackProjectId,
+    projectId,
     origin: optStr(r.origin),
     attached: Boolean(r.attached),
     objectId: optStr(r.objectId),
@@ -726,7 +777,9 @@ export function sanitizeSyncStatus(raw: unknown, fallbackProjectId = ''): Mailbo
     conflicts: sanitizeConflicts(r.conflicts),
     skippedFiles: sanitizeSkippedFiles(r.skippedFiles),
     lastSyncAt: optStr(r.lastSyncAt),
-    lastError: optStr(r.lastError)
+    lastError: optStr(r.lastError),
+    syncing: Boolean(r.syncing),
+    progress: sanitizeSyncProgress(r.progress, projectId)
   }
 }
 
@@ -800,7 +853,8 @@ export async function callIpcJson<T extends Record<string, unknown>>(
           ok?: boolean
           error?: string
         }
-        if (!resp.ok) reject(new Error(resp.error || `${daemonLabel}: ${String(payload.op)} failed`))
+        if (!resp.ok)
+          reject(new Error(resp.error || `${daemonLabel}: ${String(payload.op)} failed`))
         else resolve(resp)
       } catch {
         reject(new Error(`${daemonLabel}: the daemon did not answer`))
@@ -809,12 +863,19 @@ export async function callIpcJson<T extends Record<string, unknown>>(
   })
 }
 
-// Fixed, safe notification copy (never raw sender or model text, and zero dashes).
-export function noticeForMailboxHint(hint: MailboxHintPayload): SafeAppNotice | null {
+// Fixed, safe notification copy (only local project name if known, never raw sender or model text,
+// and zero dashes).
+export function noticeForMailboxHint(
+  hint: MailboxHintPayload,
+  projectName?: string
+): SafeAppNotice | null {
+  const safeName = optStr(projectName)
   if (hint.kind === 'reply') {
     return {
       title: 'Mailbox reply',
-      body: 'A reader sent a reply to one of your letters.',
+      body: safeName
+        ? `An external MCP contact sent a reply in ${safeName}.`
+        : 'An external MCP contact sent a reply to one of your letters.',
       channel: 'mailbox:open',
       payload: {
         section: 'letters',
@@ -825,11 +886,11 @@ export function noticeForMailboxHint(hint: MailboxHintPayload): SafeAppNotice | 
   }
   if (hint.kind === 'many_addresses') {
     return {
-      title: 'Mailbox reader notice',
-      body: 'A reader token was used from several addresses. Rotate the token if it was shared.',
+      title: 'Mailbox token notice',
+      body: 'An external MCP token was used from several addresses. Rotate the token if it was shared.',
       channel: 'mailbox:open',
       payload: {
-        section: 'readers',
+        section: 'contacts',
         grantId: optStr(hint.grant_id)
       }
     }
@@ -837,11 +898,17 @@ export function noticeForMailboxHint(hint: MailboxHintPayload): SafeAppNotice | 
   return null
 }
 
-export function noticeForLinkHint(hint: LinkHintPayload): SafeAppNotice | null {
+export function noticeForLinkHint(
+  hint: LinkHintPayload,
+  projectName?: string
+): SafeAppNotice | null {
+  const safeName = optStr(projectName)
   if (hint.kind === 'mail') {
     return {
       title: 'New letter',
-      body: 'A new letter arrived in your Mailbox.',
+      body: safeName
+        ? `A new letter arrived in ${safeName}.`
+        : 'A new letter arrived in your Mailbox.',
       channel: 'mailbox:open',
       payload: {
         section: 'letters',
@@ -853,13 +920,71 @@ export function noticeForLinkHint(hint: LinkHintPayload): SafeAppNotice | null {
   if (hint.kind === 'reply') {
     return {
       title: 'Mailbox reply',
-      body: 'A reply arrived in your Mailbox.',
+      body: safeName ? `A reply arrived in ${safeName}.` : 'A reply arrived in your Mailbox.',
       channel: 'mailbox:open',
       payload: {
         section: 'letters',
         projectId: optStr(hint.project_id),
         mailId: optStr(hint.mail_id)
       }
+    }
+  }
+  return null
+}
+
+// Structured Notification Center items: each incoming letter or reply gets its own non-overwriting
+// key (by project + mailId) and carries projectPath and projectId/mailId for click-through.
+export function noticeInputForMailboxHint(
+  hint: MailboxHintPayload,
+  projectPath?: string
+): NoticeInput | null {
+  if (hint.kind === 'reply') {
+    const projectId = optStr(hint.project_id)
+    const mailId = optStr(hint.mail_id)
+    return {
+      event: 'mailbox-reply',
+      key: mailId ? `mailbox-reply:${projectId ?? ''}:${mailId}` : undefined,
+      projectPath: optStr(projectPath),
+      subject: mailId,
+      detail: projectId
+    }
+  }
+  if (hint.kind === 'many_addresses') {
+    const grantId = optStr(hint.grant_id)
+    return {
+      event: 'mailbox-notice',
+      key: grantId ? `mailbox-notice:${grantId}` : 'mailbox-notice:many_addresses',
+      subject: grantId,
+      detail: 'many_addresses'
+    }
+  }
+  return null
+}
+
+export function noticeInputForLinkHint(
+  hint: LinkHintPayload,
+  projectPath?: string
+): NoticeInput | null {
+  if (hint.kind === 'mail') {
+    const projectId = optStr(hint.project_id)
+    const mailId = optStr(hint.mail_id)
+    return {
+      event: 'mailbox-letter',
+      key: mailId ? `mailbox-letter:${projectId ?? ''}:${mailId}` : undefined,
+      projectPath: optStr(projectPath),
+      subject: mailId,
+      detail: projectId
+    }
+  }
+  if (hint.kind === 'reply') {
+    const projectId = optStr(hint.project_id)
+    const mailId = optStr(hint.mail_id)
+    return {
+      event: 'mailbox-reply',
+      key: mailId ? `mailbox-reply:${projectId ?? ''}:${mailId}` : undefined,
+      projectPath: optStr(projectPath),
+      subject: mailId,
+      detail: projectId
     }
   }
   return null

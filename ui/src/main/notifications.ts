@@ -31,14 +31,17 @@ const KINDS: Record<NoticeEvent, NoticeKind> = {
   'dep-problem': 'app',
   'vault-locked': 'app',
   'git-failed': 'app',
+  'mailbox-letter': 'app',
+  'mailbox-reply': 'app',
+  'mailbox-notice': 'app',
   popup: 'app'
 }
 
 // Popups for these channels stand for a waiting decision, which the center already lists live.
 const DECISION_CHANNELS = new Set(['ask:open', 'workgroup:open-approvals'])
-// Popups for these channels mirror an item the renderer records itself with the tab named, which a
-// popup's fixed text cannot do.
-const RENDERER_RECORDED_CHANNELS = new Set(['notice:open-tab'])
+// Popups for these channels are recorded directly with structured fields and unique keys:
+// notice:open-tab by the renderer with tab names, mailbox:open by mailbox.ts with project context.
+const SELF_RECORDED_CHANNELS = new Set(['notice:open-tab', 'mailbox:open'])
 
 let items: Notice[] = []
 let currentWindow: () => BrowserWindow | undefined = () => undefined
@@ -124,8 +127,7 @@ export function recordNotification(input: NoticeInput): void {
 
 // Every OS popup lands here, so dismissing the popup loses nothing.
 export function recordNotice(notice: AppNotice): void {
-  if (DECISION_CHANNELS.has(notice.channel) || RENDERER_RECORDED_CHANNELS.has(notice.channel))
-    return
+  if (DECISION_CHANNELS.has(notice.channel) || SELF_RECORDED_CHANNELS.has(notice.channel)) return
   recordNotification({
     event: 'popup',
     key: `popup:${notice.title}:${notice.body}`,

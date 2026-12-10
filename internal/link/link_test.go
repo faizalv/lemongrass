@@ -389,6 +389,163 @@ func TestMailboxWebSocketPingPongDropAndWakeReconnect(t *testing.T) {
 	<-done
 }
 
+func TestClientDeleteDevice(t *testing.T) {
+	revokedID := NewID()
+	activeID := NewID()
+	missingID := NewID()
+	deleted := false
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("DELETE /v1/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-del" {
+			http.Error(w, `{"error":"unauthorized"}`, 401)
+			return
+		}
+		switch r.PathValue("id") {
+		case revokedID:
+			deleted = true
+			w.WriteHeader(http.StatusNoContent)
+		case activeID:
+			http.Error(w, `{"error":"device must be revoked before deletion"}`, http.StatusConflict)
+		default:
+			http.Error(w, `{"error":"device not found"}`, http.StatusNotFound)
+		}
+	})
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	_, priv, _ := GenerateKeyPair()
+	cl := NewClient(ts.URL)
+	cl.SetCredentials(activeID, priv, "tok-del", time.Now().Add(time.Hour), nil)
+	ctx := context.Background()
+
+	if err := cl.DeleteDevice(ctx, activeID); !IsStatus(err, http.StatusConflict) {
+		t.Fatalf("expected 409 for active device, got %v", err)
+	}
+	if err := cl.DeleteDevice(ctx, missingID); !IsStatus(err, http.StatusNotFound) {
+		t.Fatalf("expected 404 for unknown device, got %v", err)
+	}
+	if err := cl.DeleteDevice(ctx, revokedID); err != nil {
+		t.Fatalf("DeleteDevice(revoked): %v", err)
+	}
+	if !deleted {
+		t.Fatal("expected DELETE handler to be called for revoked device")
+	}
+}
+
+func TestClientConcurrentSessionRefreshAndBlobTimeout(t *testing.T) {
+	accID := NewID()
+	devID := NewID()
+	pub, priv, _ := GenerateKeyPair()
+
+	var signinCalls atomic.Int32
+	var activeTok atomic.Value
+	activeTok.Store("valid-after-refresh")
+	var lastChallenge Challenge
+	var chMu sync.Mutex
+	hangRelease := make(chan struct{})
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/auth/challenge", func(w http.ResponseWriter, r *http.Request) {
+		chMu.Lock()
+		nonce := make([]byte, ChallengeNonceSize)
+		nonce[0] = byte(signinCalls.Load() + 1)
+		lastChallenge = Challenge{
+			Versioned: Current(),
+			Nonce:     nonce,
+			Host:      r.Host,
+			DeviceID:  devID,
+			IssuedAt:  time.Now().UTC(),
+		}
+		b, _ := Encode(lastChallenge)
+		chMu.Unlock()
+		w.Write(b)
+	})
+	mux.HandleFunc("POST /v1/auth/signin", func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var req SignIn
+		if err := Decode(raw, &req); err != nil {
+			http.Error(w, `{"error":"bad signin"}`, 400)
+			return
+		}
+		chMu.Lock()
+		ok := ed25519.Verify(pub, ChallengeMessage(lastChallenge), req.Signature)
+		chMu.Unlock()
+		if !ok {
+			http.Error(w, `{"error":"bad sig"}`, 401)
+			return
+		}
+		signinCalls.Add(1)
+		tok := "sess_" + NewID()
+		activeTok.Store(tok)
+		b, _ := Encode(Session{
+			Versioned: Current(),
+			Token:     tok,
+			DeviceID:  devID,
+			AccountID: accID,
+			ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
+		})
+		w.Write(b)
+	})
+	mux.HandleFunc("PUT /v1/objects/blobs/{hash}", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+activeTok.Load().(string) {
+			http.Error(w, `{"error":"unauthorized"}`, 401)
+			return
+		}
+		if r.Header.Get("X-Link-File-Path") == "hang.txt" {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-hangRelease:
+				return
+			case <-time.After(5 * time.Second):
+			}
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	defer close(hangRelease)
+
+	cl := NewClient(ts.URL)
+	cl.SetCredentials(devID, priv, "stale-tok", time.Now().Add(time.Hour), nil)
+
+	const workers = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := range workers {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			data := []byte("blob-" + string(rune('a'+i)))
+			errs <- cl.UploadBlob(context.Background(), HashContent(data), "f.txt", data)
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent UploadBlob failed: %v", err)
+		}
+	}
+	if got := signinCalls.Load(); got != 1 {
+		t.Fatalf("expected serialized session refresh (1 signin), got %d", got)
+	}
+
+	// Verify explicit per-request blob timeout fires quickly instead of hanging.
+	cl.SetTransferTimeouts(120*time.Millisecond, 120*time.Millisecond)
+	start := time.Now()
+	data := []byte("hang-data")
+	err := cl.UploadBlob(context.Background(), HashContent(data), "hang.txt", data)
+	if err == nil {
+		t.Fatal("expected timeout error on hanging blob upload")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("blob timeout took too long: %v", elapsed)
+	}
+}
+
 func writeServerFrame(w io.Writer, op byte, payload []byte) {
 	hdr := []byte{0x80 | op}
 	n := len(payload)

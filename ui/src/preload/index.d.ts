@@ -113,6 +113,7 @@ import type {
   MailboxState,
   MailboxSyncAutoMatch,
   MailboxSyncCheck,
+  MailboxSyncProgress,
   MailboxSyncResult,
   MailboxSyncStatus,
   ResterClientCall,
@@ -565,6 +566,7 @@ interface Api {
     devicesList: () => Promise<MailboxDevicesList>
     deviceApprove: (code?: string, pendingId?: string) => Promise<MailboxDevice | null>
     deviceRevoke: (deviceId: string) => Promise<void>
+    deviceDelete: (deviceId: string) => Promise<void>
     linkReadersList: () => Promise<MailboxLinkReader[]>
     linkReaderCreate: (label: string, expiresAt: string) => Promise<MailboxIssuedToken>
     linkReaderRotate: (grantId: string, expiresAt?: string) => Promise<MailboxIssuedToken>
@@ -598,6 +600,7 @@ interface Api {
     syncAutoMatch: (projectId: string) => Promise<MailboxSyncAutoMatch>
     onChanged: (callback: () => void) => () => void
     onOpen: (callback: (target?: MailboxOpenTarget) => void) => () => void
+    onSyncProgress: (callback: (progress: MailboxSyncProgress) => void) => () => void
   }
   web: {
     attach: (tabId: string, bounds: WebBounds) => Promise<void>

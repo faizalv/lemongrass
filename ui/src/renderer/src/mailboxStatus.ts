@@ -2,10 +2,10 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import { reactive } from 'vue'
-import type { MailboxOpenTarget, MailboxSyncCheck } from '../../preload/types'
+import type { MailboxOpenTarget, MailboxSyncCheck, MailboxSyncProgress } from '../../preload/types'
 
 export type MailboxPhase = 'checking' | 'connecting' | 'connected' | 'off'
-export type MailboxSection = 'letters' | 'readers' | 'contacts' | 'sync' | 'transports'
+export type MailboxSection = 'letters' | 'contacts' | 'sync' | 'connection'
 
 // App-wide Mailbox state so the side toolbar badge, status dot, project-open sync hints, and modal
 // all read one reactive source.
@@ -16,7 +16,13 @@ export const mailboxStatus = reactive({
   unreadCount: 0,
   unreadByProject: {} as Record<string, number>,
   aheadByProject: {} as Record<string, MailboxSyncCheck>,
+  syncProgressByProject: {} as Record<string, MailboxSyncProgress>,
+  // Tracks whether the current unread batch has been acknowledged by opening Mailbox.
+  pulseAcked: false,
+  // Set immediately when a mailbox-letter or mailbox-reply notice arrives before unreadCount polls.
+  noticePending: false,
   modalOpen: false,
+  openSeq: 0,
   initialSection: 'letters' as MailboxSection,
   targetProjectId: null as string | null,
   targetMailId: null as string | null,
@@ -26,14 +32,40 @@ export const mailboxStatus = reactive({
 let timer: ReturnType<typeof setTimeout> | undefined
 let started = false
 
+export function applySyncProgress(progress: MailboxSyncProgress): void {
+  mailboxStatus.syncProgressByProject[progress.projectId] = progress
+}
+
+export function clearSyncProgress(projectId: string): void {
+  delete mailboxStatus.syncProgressByProject[projectId]
+}
+
+export function noteMailboxNoticeArrived(): void {
+  if (mailboxStatus.modalOpen) return
+  mailboxStatus.pulseAcked = false
+  mailboxStatus.noticePending = true
+}
+
 export async function refreshMailboxStatus(): Promise<void> {
   clearTimeout(timer)
   try {
+    const prevUnread = mailboxStatus.unreadCount
     const state = await window.api.mailbox.state()
     mailboxStatus.linkConnected = state.linkStatus.connected
     mailboxStatus.ngrokRunning = state.localStatus.running
     mailboxStatus.unreadCount = state.unreadCount
     mailboxStatus.unreadByProject = { ...state.unreadByProject }
+    if (state.unreadCount === 0) {
+      mailboxStatus.noticePending = false
+      mailboxStatus.pulseAcked = false
+    } else if (state.unreadCount > prevUnread && !mailboxStatus.modalOpen) {
+      mailboxStatus.pulseAcked = false
+    }
+    if (state.linkStatus.syncProgress) {
+      for (const progress of Object.values(state.linkStatus.syncProgress)) {
+        mailboxStatus.syncProgressByProject[progress.projectId] = progress
+      }
+    }
     if (state.linkStatus.connected || state.localStatus.running) {
       mailboxStatus.phase = 'connected'
     } else if (state.linkStatus.connecting || state.localStatus.connecting) {
@@ -55,6 +87,7 @@ export function startMailboxStatus(): void {
   void refreshMailboxStatus()
   window.api.mailbox.onChanged(() => void refreshMailboxStatus())
   window.api.mailbox.onOpen((target) => openMailboxModal(target))
+  window.api.mailbox.onSyncProgress((progress) => applySyncProgress(progress))
   window.addEventListener('online', () => {
     void window.api.mailbox.networkOnline().catch(() => undefined)
   })
@@ -65,6 +98,9 @@ export function openMailboxModal(target?: MailboxOpenTarget): void {
   mailboxStatus.targetProjectId = target?.projectId ?? null
   mailboxStatus.targetMailId = target?.mailId ?? null
   mailboxStatus.targetGrantId = target?.grantId ?? null
+  mailboxStatus.pulseAcked = true
+  mailboxStatus.noticePending = false
+  mailboxStatus.openSeq++
   mailboxStatus.modalOpen = true
 }
 
