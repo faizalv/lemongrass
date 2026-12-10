@@ -29,8 +29,10 @@ func main() {
 		cmdVault(os.Args[2:])
 	case "agent":
 		cmdAgent(os.Args[2:])
-	case "node":
-		cmdNode(os.Args[2:])
+	case "mailbox":
+		cmdMailbox(os.Args[2:])
+	case "link":
+		cmdLink(os.Args[2:])
 	case "tabs":
 		cmdTabs(os.Args[2:])
 	case "project":
@@ -78,8 +80,10 @@ COMMANDS
                                      under ~/.lemongrass; maps short channel ids to real vault
                                      channels and forwards queries to a running vault daemon; also
                                      keeps the private history of every registered project's biblio
-  node run                          Starts the node daemon, which serves granted books and tasks
-                                     read-only over a tunnel while node.json says it is open
+  mailbox run                       Starts the mailbox daemon, which serves the local post office
+                                     over a tunnel while mailbox.json says it is open
+  link run                          Starts the Sankasten Link daemon, keeping the mailbox WebSocket
+                                     connected and serving Link account, sync, and mail IPC on link.sock
   tabs list                         Tab id to session id map for the project at the working directory, as JSON
   tabs register <tab-id> <vendor>   Records the agent vendor a tab runs
   tabs title <tab-id> <title>       Records the shell title a tab currently shows

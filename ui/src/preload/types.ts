@@ -1493,84 +1493,317 @@ export interface UpdateState {
   message: string | null
 }
 
-export interface NodeShare {
-  alias: string
-  books: string[]
-  tasks: string[]
-  // File names without .md.
-  laws: string[]
-  handovers: string[]
-}
+export type MailboxTransport = 'link' | 'ngrok'
 
-export interface NodeGrantView {
-  id: string
-  label: string
-  shares: NodeShare[]
-  expiresAt: string
-  revoked: boolean
-  createdAt: string
-  lastUsed?: string
-}
-
-export interface NodeTask {
-  slug: string
-  archived: boolean
-}
-
-// A law or handover file, named without .md.
-export interface NodeDoc {
-  name: string
-  archived: boolean
-}
-
-export interface NodeProjectContent {
-  projectId: string
-  name: string
-  alias: string
-  // Book identities, title and creation date, as grants store them.
-  books: string[]
-  tasks: NodeTask[]
-  laws: NodeDoc[]
-  handovers: NodeDoc[]
-}
-
-export interface NodeStatus {
-  running: boolean
-  connecting?: boolean
-  url?: string
-  until?: string
-  error?: string
-  daemonDown?: boolean
-}
-
-export interface NodeTunnelSettings {
+export interface MailboxTunnelSettings {
   provider: 'ngrok' | 'local'
   authtokenSet: boolean
   domain: string
   localPort: number
 }
 
-export interface NodeState {
-  tunnel: NodeTunnelSettings
-  status: NodeStatus
-  grants: NodeGrantView[]
-  projects: NodeProjectContent[]
+export interface MailboxLocalPostcode {
+  projectId: string
+  alias: string
+  postcode: string
 }
 
-export interface NodeIssueRequest {
-  label: string
+export interface MailboxAddressNotice {
+  grantId: string
+  kind: 'many_addresses'
+  addressCount: number
+  raisedAt: string
+  dismissed: boolean
 }
 
-export interface NodeIssued {
-  id: string
-  token: string
+export interface MailboxReaderStats {
+  heldCount: number
+  replyBytes: number
 }
 
-export interface NodeUpdateRequest {
+export interface MailboxLocalStatus {
+  running: boolean
+  connecting: boolean
+  url?: string
+  until?: string
+  error?: string
+  daemonDown?: boolean
+  postcodes: MailboxLocalPostcode[]
+  notices: MailboxAddressNotice[]
+  unreadCount: number
+  unreadByProject: Record<string, number>
+}
+
+export interface MailboxLocalReader {
   id: string
   label: string
   expiresAt: string
-  shares: NodeShare[]
+  revoked: boolean
+  createdAt: string
+  lastUsed?: string
+  heldCount: number
+  replyBytes: number
+}
+
+export interface MailboxLinkReader {
+  id: string
+  label: string
+  createdAt: string
+  expiresAt: string
+  revokedAt?: string
+}
+
+export interface MailboxIssuedToken {
+  id: string
+  label: string
+  transport: MailboxTransport
+  token: string
+  expiresAt: string
+}
+
+export interface MailboxPendingDevice {
+  id: string
+  accountId?: string
+  code: string
+  name: string
+  createdAt?: string
+  expiresAt: string
+}
+
+export interface MailboxDevice {
+  id: string
+  name: string
+  createdAt: string
+  approvedBy?: string
+  revokedAt?: string
+  isCurrent: boolean
+}
+
+export interface MailboxDevicesList {
+  devices: MailboxDevice[]
+  pending: MailboxPendingDevice[]
+}
+
+export interface MailboxLinkNotice {
+  mailId: string
+  projectId: string
+  from: string
+  reason: string
+  at: string
+}
+
+export interface MailboxLinkStatus {
+  configured: boolean
+  serverUrl: string
+  accountId?: string
+  accountName?: string
+  deviceId?: string
+  deviceName?: string
+  readerUrl?: string
+  connected: boolean
+  connecting: boolean
+  lastError?: string
+  daemonDown?: boolean
+  pendingDevice?: MailboxPendingDevice
+  unreadCount: number
+  unreadByProject: Record<string, number>
+  servedPostcodes: string[]
+  notices: MailboxLinkNotice[]
+}
+
+export interface MailboxProjectInfo {
+  projectId: string
+  name: string
+  alias: string
+  path: string
+}
+
+export interface MailboxState {
+  tunnel: MailboxTunnelSettings
+  localStatus: MailboxLocalStatus
+  linkStatus: MailboxLinkStatus
+  localReaders: MailboxLocalReader[]
+  linkReaders: MailboxLinkReader[]
+  projects: MailboxProjectInfo[]
+  unreadCount: number
+  unreadByProject: Record<string, number>
+  hostname: string
+}
+
+export interface MailboxContact {
+  peer: string
+  email?: string
+  name?: string
+  paired: boolean
+  addedAt: string
+}
+
+export interface MailboxContactPostcode {
+  id: string
+  label: string
+}
+
+export interface MailboxPostcode {
+  id: string
+  label: string
+  upstream?: string
+  sharedWith: string[]
+  projectId?: string
+}
+
+export interface MailboxPartSummary {
+  name: string
+  kind: 'text' | 'image'
+  mediaType: string
+  summary: string
+  size: number
+  markedAt?: string
+}
+
+export interface MailboxDraftEntity {
+  kind: string
+  name: string
+}
+
+export interface MailboxDraft {
+  projectId: string
+  draftId: string
+  type: '' | 'handover' | 'question'
+  to: string
+  title: string
+  intent: string
+  inReplyTo?: string
+  parts: MailboxPartSummary[]
+  entities: MailboxDraftEntity[]
+  valid: boolean
+  validationError?: string
+}
+
+export interface MailboxInboxLetter {
+  projectId: string
+  mailId: string
+  transport: MailboxTransport
+  kind: 'letter' | 'question'
+  from: string
+  fromLabel: string
+  fromPostcode?: string
+  fromGrant?: string
+  inReplyTo?: string
+  sentAt: string
+  receivedAt: string
+  title: string
+  type: string
+  intent: string
+  parts: MailboxPartSummary[]
+  unread: boolean
+}
+
+export interface MailboxPartContent {
+  kind: 'text' | 'image'
+  mediaType: string
+  text?: string
+  dataBase64?: string
+}
+
+export interface MailboxSentLetter {
+  projectId: string
+  mailId: string
+  transport: MailboxTransport
+  fromPostcode: string
+  toType: 'contact' | 'reader'
+  toId: string
+  toLabel: string
+  toPostcode?: string
+  toGrant?: string
+  inReplyTo?: string
+  sentAt: string
+  title: string
+  type: string
+  intent: string
+  parts: MailboxPartSummary[]
+  deliveredAt?: string
+  readAt?: string
+  released?: boolean
+  replies: MailboxInboxLetter[]
+}
+
+export interface MailboxSendDraftRequest {
+  projectId: string
+  draftId: string
+  transport: MailboxTransport
+  toType: 'contact' | 'reader'
+  grantId?: string
+  toAccount?: string
+  toPostcode?: string
+  toLabel?: string
+}
+
+export interface MailboxSendResult {
+  mailId: string
+  sentAt: string
+}
+
+export interface MailboxObjectView {
+  id: string
+  name: string
+  origin?: string
+  latest: number
+  createdAt: string
+  attachedProjectId?: string
+}
+
+export interface MailboxSyncConflict {
+  path: string
+  kind: 'content' | 'binary' | 'delete-modify'
+  theirsPath?: string
+}
+
+export interface MailboxSkippedFile {
+  path: string
+  size: number
+}
+
+export interface MailboxSyncStatus {
+  projectId: string
+  origin?: string
+  attached: boolean
+  objectId?: string
+  objectName?: string
+  localBase: number
+  serverLatest?: number
+  ahead: boolean
+  conflicts: MailboxSyncConflict[]
+  skippedFiles: MailboxSkippedFile[]
+  lastSyncAt?: string
+  lastError?: string
+}
+
+export interface MailboxSyncCheck {
+  ahead: boolean
+  localBase: number
+  serverLatest: number
+}
+
+export interface MailboxSyncResult {
+  pushed: boolean
+  pulled: boolean
+  newBase: number
+  conflicts: MailboxSyncConflict[]
+  skippedFiles: MailboxSkippedFile[]
+  uploadedBlobs: number
+  downloadedBlobs: number
+}
+
+export interface MailboxSyncAutoMatch {
+  origin: string
+  match?: MailboxObjectView
+}
+
+export interface MailboxOpenTarget {
+  section?: 'letters' | 'readers' | 'contacts' | 'sync' | 'transports'
+  projectId?: string
+  mailId?: string
+  grantId?: string
 }
 
 // A rectangle in DIPs, as getBoundingClientRect reports it in the content area.

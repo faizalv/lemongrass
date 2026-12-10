@@ -25,6 +25,7 @@ import { loadAccounts } from './accounts'
 import { startContextFeed, startUsagePolling } from './usage'
 import { startColdTabs } from './coldTabs'
 import { startDepsFeed } from './deps'
+import { checkProjectSyncAhead } from './mailboxStatus'
 import { registerCenterHost, type SettingsSection } from './notifications'
 import { restoreZoom, setZoom, stepZoom } from './zoom'
 import { projectHue, withAssignedHues } from './projectHues'
@@ -98,6 +99,7 @@ async function selectProject(id: string): Promise<void> {
   const project = projects.value.find((p) => p.id === id)
   if (project && project.trusted === undefined) trustPrompt.value = project
   if (project && groupOf(projects.value, id)) void window.api.projects.focus(id)
+  if (project) void checkProjectSyncAhead(project.id)
   const layout = layoutProjectOf(projects.value, id)
   if (!project || !layout || (loadedProjects[layout.id] && biblioByProject[id] !== undefined))
     return

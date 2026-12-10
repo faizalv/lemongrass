@@ -93,8 +93,28 @@ import type {
   ReviewSubmitResult,
   TabBusy,
   TabStateChange,
-  NodeIssued,
-  NodeIssueRequest,
+  MailboxContact,
+  MailboxContactPostcode,
+  MailboxDevice,
+  MailboxDevicesList,
+  MailboxDraft,
+  MailboxInboxLetter,
+  MailboxIssuedToken,
+  MailboxLinkReader,
+  MailboxLinkStatus,
+  MailboxObjectView,
+  MailboxOpenTarget,
+  MailboxPartContent,
+  MailboxPendingDevice,
+  MailboxPostcode,
+  MailboxSendDraftRequest,
+  MailboxSendResult,
+  MailboxSentLetter,
+  MailboxState,
+  MailboxSyncAutoMatch,
+  MailboxSyncCheck,
+  MailboxSyncResult,
+  MailboxSyncStatus,
   ResterClientCall,
   ResterClientPickedFile,
   ResterClientDownload,
@@ -102,7 +122,6 @@ import type {
   ResterClientResult,
   ResterClientRun,
   ResterClientRunSummary,
-  NodeState,
   WorkspaceLayoutState,
   VaultScope,
   VaultChannel,
@@ -507,20 +526,78 @@ interface Api {
       pathForFile: (file: File) => string
     }
   }
-  node: {
-    state: () => Promise<NodeState>
+  mailbox: {
+    state: () => Promise<MailboxState>
     saveTunnel: (
       provider: 'ngrok' | 'local',
       authtoken: string | null,
       domain: string,
       localPort: number
-    ) => Promise<NodeState>
-    openTunnel: (hours: number) => Promise<NodeState>
-    closeTunnel: () => Promise<NodeState>
-    issue: (req: NodeIssueRequest) => Promise<NodeIssued>
-    update: (req: NodeUpdateRequest) => Promise<NodeState>
-    revoke: (id: string) => Promise<NodeState>
-    remove: (id: string) => Promise<NodeState>
+    ) => Promise<MailboxState>
+    openTunnel: (hours: number) => Promise<MailboxState>
+    closeTunnel: () => Promise<MailboxState>
+    localReaderCreate: (
+      label: string,
+      expiresAt?: string,
+      days?: number
+    ) => Promise<MailboxIssuedToken>
+    localReaderUpdate: (id: string, label: string, expiresAt: string) => Promise<MailboxState>
+    localReaderRotate: (id: string, expiresAt?: string) => Promise<MailboxIssuedToken>
+    localReaderRevoke: (id: string) => Promise<MailboxState>
+    localReaderRemove: (id: string) => Promise<MailboxState>
+    dismissLocalNotice: (grantId: string) => Promise<void>
+    dismissLinkNotice: (mailId: string) => Promise<void>
+    linkJoin: (
+      inviteCode: string,
+      deviceName: string,
+      serverUrl?: string
+    ) => Promise<MailboxLinkStatus>
+    linkDisconnect: () => Promise<void>
+    linkReconnect: () => Promise<void>
+    networkOnline: () => Promise<void>
+    deviceRequest: (
+      accountId: string,
+      deviceName: string,
+      serverUrl?: string
+    ) => Promise<MailboxPendingDevice>
+    devicePoll: () => Promise<{ approved: boolean; status: MailboxLinkStatus }>
+    deviceCancelRequest: () => Promise<void>
+    devicesList: () => Promise<MailboxDevicesList>
+    deviceApprove: (code?: string, pendingId?: string) => Promise<MailboxDevice | null>
+    deviceRevoke: (deviceId: string) => Promise<void>
+    linkReadersList: () => Promise<MailboxLinkReader[]>
+    linkReaderCreate: (label: string, expiresAt: string) => Promise<MailboxIssuedToken>
+    linkReaderRotate: (grantId: string, expiresAt?: string) => Promise<MailboxIssuedToken>
+    linkReaderRevoke: (grantId: string) => Promise<void>
+    contactsList: () => Promise<MailboxContact[]>
+    contactAdd: (email?: string, peer?: string) => Promise<MailboxContact | null>
+    contactRemove: (peer: string) => Promise<void>
+    contactPostcodes: (
+      peer: string
+    ) => Promise<{ owner: string; postcodes: MailboxContactPostcode[] }>
+    postcodesList: () => Promise<MailboxPostcode[]>
+    postcodeEnsure: (projectId: string) => Promise<MailboxPostcode | null>
+    postcodeShare: (postcodeId: string, peer: string) => Promise<void>
+    postcodeRevoke: (postcodeId: string, peer: string) => Promise<void>
+    listDrafts: (projectId?: string) => Promise<MailboxDraft[]>
+    listInbox: (projectId?: string) => Promise<MailboxInboxLetter[]>
+    readInboxPart: (projectId: string, mailId: string, part: string) => Promise<MailboxPartContent>
+    markInboxRead: (projectId: string, mailId: string, transport: 'link' | 'ngrok') => Promise<void>
+    listSent: (projectId?: string) => Promise<MailboxSentLetter[]>
+    sendDraft: (req: MailboxSendDraftRequest) => Promise<MailboxSendResult>
+    objectsList: () => Promise<MailboxObjectView[]>
+    syncStatus: (projectId: string) => Promise<MailboxSyncStatus>
+    syncCheck: (projectId: string) => Promise<MailboxSyncCheck>
+    syncAttach: (
+      projectId: string,
+      objectId?: string,
+      createName?: string
+    ) => Promise<MailboxSyncStatus>
+    syncDetach: (projectId: string) => Promise<void>
+    syncRun: (projectId: string) => Promise<MailboxSyncResult>
+    syncAutoMatch: (projectId: string) => Promise<MailboxSyncAutoMatch>
+    onChanged: (callback: () => void) => () => void
+    onOpen: (callback: (target?: MailboxOpenTarget) => void) => () => void
   }
   web: {
     attach: (tabId: string, bounds: WebBounds) => Promise<void>

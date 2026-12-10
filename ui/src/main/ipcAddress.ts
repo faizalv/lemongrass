@@ -12,7 +12,7 @@ import { join, win32 } from 'path'
 // ~/.lemongrass on Linux and macOS, and on Windows the named pipe \\.\pipe\lemongrass-<sid>-<name>, since Node has
 // no AF_UNIX there.
 
-export type IpcName = 'vault' | 'agent' | 'node' | 'threads' | 'app'
+export type IpcName = 'vault' | 'agent' | 'mailbox' | 'link' | 'threads' | 'app'
 
 const lemongrassDir = (): string => join(homedir(), '.lemongrass')
 

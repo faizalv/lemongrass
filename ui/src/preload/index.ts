@@ -94,7 +94,28 @@ import type {
   ReviewSubmitResult,
   TabBusy,
   TabStateChange,
-  NodeIssued,
+  MailboxContact,
+  MailboxContactPostcode,
+  MailboxDevice,
+  MailboxDevicesList,
+  MailboxDraft,
+  MailboxInboxLetter,
+  MailboxIssuedToken,
+  MailboxLinkReader,
+  MailboxLinkStatus,
+  MailboxObjectView,
+  MailboxOpenTarget,
+  MailboxPartContent,
+  MailboxPendingDevice,
+  MailboxPostcode,
+  MailboxSendDraftRequest,
+  MailboxSendResult,
+  MailboxSentLetter,
+  MailboxState,
+  MailboxSyncAutoMatch,
+  MailboxSyncCheck,
+  MailboxSyncResult,
+  MailboxSyncStatus,
   ResterClientCall,
   ResterClientPickedFile,
   ResterClientDownload,
@@ -102,9 +123,6 @@ import type {
   ResterClientResult,
   ResterClientRun,
   ResterClientRunSummary,
-  NodeIssueRequest,
-  NodeState,
-  NodeUpdateRequest,
   VaultScope,
   VaultChannel,
   VaultChannelWithShortId,
@@ -604,21 +622,123 @@ const ssh = {
   }
 }
 
-const node = {
-  state: (): Promise<NodeState> => ipcRenderer.invoke('node:state'),
+const mailbox = {
+  state: (): Promise<MailboxState> => ipcRenderer.invoke('mailbox:state'),
   saveTunnel: (
     provider: 'ngrok' | 'local',
     authtoken: string | null,
     domain: string,
     localPort: number
-  ): Promise<NodeState> =>
-    ipcRenderer.invoke('node:saveTunnel', provider, authtoken, domain, localPort),
-  openTunnel: (hours: number): Promise<NodeState> => ipcRenderer.invoke('node:openTunnel', hours),
-  closeTunnel: (): Promise<NodeState> => ipcRenderer.invoke('node:closeTunnel'),
-  issue: (req: NodeIssueRequest): Promise<NodeIssued> => ipcRenderer.invoke('node:issue', req),
-  update: (req: NodeUpdateRequest): Promise<NodeState> => ipcRenderer.invoke('node:update', req),
-  revoke: (id: string): Promise<NodeState> => ipcRenderer.invoke('node:revoke', id),
-  remove: (id: string): Promise<NodeState> => ipcRenderer.invoke('node:remove', id)
+  ): Promise<MailboxState> =>
+    ipcRenderer.invoke('mailbox:saveTunnel', provider, authtoken, domain, localPort),
+  openTunnel: (hours: number): Promise<MailboxState> =>
+    ipcRenderer.invoke('mailbox:openTunnel', hours),
+  closeTunnel: (): Promise<MailboxState> => ipcRenderer.invoke('mailbox:closeTunnel'),
+  localReaderCreate: (
+    label: string,
+    expiresAt?: string,
+    days?: number
+  ): Promise<MailboxIssuedToken> =>
+    ipcRenderer.invoke('mailbox:localReaderCreate', label, expiresAt, days),
+  localReaderUpdate: (id: string, label: string, expiresAt: string): Promise<MailboxState> =>
+    ipcRenderer.invoke('mailbox:localReaderUpdate', id, label, expiresAt),
+  localReaderRotate: (id: string, expiresAt?: string): Promise<MailboxIssuedToken> =>
+    ipcRenderer.invoke('mailbox:localReaderRotate', id, expiresAt),
+  localReaderRevoke: (id: string): Promise<MailboxState> =>
+    ipcRenderer.invoke('mailbox:localReaderRevoke', id),
+  localReaderRemove: (id: string): Promise<MailboxState> =>
+    ipcRenderer.invoke('mailbox:localReaderRemove', id),
+  dismissLocalNotice: (grantId: string): Promise<void> =>
+    ipcRenderer.invoke('mailbox:dismissLocalNotice', grantId),
+  dismissLinkNotice: (mailId: string): Promise<void> =>
+    ipcRenderer.invoke('mailbox:dismissLinkNotice', mailId),
+  linkJoin: (
+    inviteCode: string,
+    deviceName: string,
+    serverUrl?: string
+  ): Promise<MailboxLinkStatus> =>
+    ipcRenderer.invoke('mailbox:linkJoin', inviteCode, deviceName, serverUrl),
+  linkDisconnect: (): Promise<void> => ipcRenderer.invoke('mailbox:linkDisconnect'),
+  linkReconnect: (): Promise<void> => ipcRenderer.invoke('mailbox:linkReconnect'),
+  networkOnline: (): Promise<void> => ipcRenderer.invoke('mailbox:networkOnline'),
+  deviceRequest: (
+    accountId: string,
+    deviceName: string,
+    serverUrl?: string
+  ): Promise<MailboxPendingDevice> =>
+    ipcRenderer.invoke('mailbox:deviceRequest', accountId, deviceName, serverUrl),
+  devicePoll: (): Promise<{ approved: boolean; status: MailboxLinkStatus }> =>
+    ipcRenderer.invoke('mailbox:devicePoll'),
+  deviceCancelRequest: (): Promise<void> => ipcRenderer.invoke('mailbox:deviceCancelRequest'),
+  devicesList: (): Promise<MailboxDevicesList> => ipcRenderer.invoke('mailbox:devicesList'),
+  deviceApprove: (code?: string, pendingId?: string): Promise<MailboxDevice | null> =>
+    ipcRenderer.invoke('mailbox:deviceApprove', code, pendingId),
+  deviceRevoke: (deviceId: string): Promise<void> =>
+    ipcRenderer.invoke('mailbox:deviceRevoke', deviceId),
+  linkReadersList: (): Promise<MailboxLinkReader[]> =>
+    ipcRenderer.invoke('mailbox:linkReadersList'),
+  linkReaderCreate: (label: string, expiresAt: string): Promise<MailboxIssuedToken> =>
+    ipcRenderer.invoke('mailbox:linkReaderCreate', label, expiresAt),
+  linkReaderRotate: (grantId: string, expiresAt?: string): Promise<MailboxIssuedToken> =>
+    ipcRenderer.invoke('mailbox:linkReaderRotate', grantId, expiresAt),
+  linkReaderRevoke: (grantId: string): Promise<void> =>
+    ipcRenderer.invoke('mailbox:linkReaderRevoke', grantId),
+  contactsList: (): Promise<MailboxContact[]> => ipcRenderer.invoke('mailbox:contactsList'),
+  contactAdd: (email?: string, peer?: string): Promise<MailboxContact | null> =>
+    ipcRenderer.invoke('mailbox:contactAdd', email, peer),
+  contactRemove: (peer: string): Promise<void> =>
+    ipcRenderer.invoke('mailbox:contactRemove', peer),
+  contactPostcodes: (
+    peer: string
+  ): Promise<{ owner: string; postcodes: MailboxContactPostcode[] }> =>
+    ipcRenderer.invoke('mailbox:contactPostcodes', peer),
+  postcodesList: (): Promise<MailboxPostcode[]> => ipcRenderer.invoke('mailbox:postcodesList'),
+  postcodeEnsure: (projectId: string): Promise<MailboxPostcode | null> =>
+    ipcRenderer.invoke('mailbox:postcodeEnsure', projectId),
+  postcodeShare: (postcodeId: string, peer: string): Promise<void> =>
+    ipcRenderer.invoke('mailbox:postcodeShare', postcodeId, peer),
+  postcodeRevoke: (postcodeId: string, peer: string): Promise<void> =>
+    ipcRenderer.invoke('mailbox:postcodeRevoke', postcodeId, peer),
+  listDrafts: (projectId?: string): Promise<MailboxDraft[]> =>
+    ipcRenderer.invoke('mailbox:listDrafts', projectId),
+  listInbox: (projectId?: string): Promise<MailboxInboxLetter[]> =>
+    ipcRenderer.invoke('mailbox:listInbox', projectId),
+  readInboxPart: (projectId: string, mailId: string, part: string): Promise<MailboxPartContent> =>
+    ipcRenderer.invoke('mailbox:readInboxPart', projectId, mailId, part),
+  markInboxRead: (projectId: string, mailId: string, transport: 'link' | 'ngrok'): Promise<void> =>
+    ipcRenderer.invoke('mailbox:markInboxRead', projectId, mailId, transport),
+  listSent: (projectId?: string): Promise<MailboxSentLetter[]> =>
+    ipcRenderer.invoke('mailbox:listSent', projectId),
+  sendDraft: (req: MailboxSendDraftRequest): Promise<MailboxSendResult> =>
+    ipcRenderer.invoke('mailbox:sendDraft', req),
+  objectsList: (): Promise<MailboxObjectView[]> => ipcRenderer.invoke('mailbox:objectsList'),
+  syncStatus: (projectId: string): Promise<MailboxSyncStatus> =>
+    ipcRenderer.invoke('mailbox:syncStatus', projectId),
+  syncCheck: (projectId: string): Promise<MailboxSyncCheck> =>
+    ipcRenderer.invoke('mailbox:syncCheck', projectId),
+  syncAttach: (
+    projectId: string,
+    objectId?: string,
+    createName?: string
+  ): Promise<MailboxSyncStatus> =>
+    ipcRenderer.invoke('mailbox:syncAttach', projectId, objectId, createName),
+  syncDetach: (projectId: string): Promise<void> =>
+    ipcRenderer.invoke('mailbox:syncDetach', projectId),
+  syncRun: (projectId: string): Promise<MailboxSyncResult> =>
+    ipcRenderer.invoke('mailbox:syncRun', projectId),
+  syncAutoMatch: (projectId: string): Promise<MailboxSyncAutoMatch> =>
+    ipcRenderer.invoke('mailbox:syncAutoMatch', projectId),
+  onChanged: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('mailbox:changed', listener)
+    return () => ipcRenderer.removeListener('mailbox:changed', listener)
+  },
+  onOpen: (callback: (target?: MailboxOpenTarget) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target?: MailboxOpenTarget): void =>
+      callback(target)
+    ipcRenderer.on('mailbox:open', listener)
+    return () => ipcRenderer.removeListener('mailbox:open', listener)
+  }
 }
 
 const vault = {
@@ -965,7 +1085,7 @@ const api = {
   device,
   resterClient,
   ssh,
-  node,
+  mailbox,
   vault,
   web,
   windowControls,

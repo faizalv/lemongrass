@@ -7,6 +7,7 @@ import { homedir } from 'os'
 import { basename, join, sep } from 'path'
 import { randomUUID } from 'crypto'
 import { writeTrust } from './projectTrust'
+import { refreshLinkProjects } from './mailbox'
 import { liveShellCwds } from './pty'
 import type { ProjectDeleteResult } from '../preload/types'
 
@@ -105,6 +106,7 @@ export function registerProjectHandlers(getWindow: () => BrowserWindow | undefin
     if (liveShells > 0) return { ok: false, liveShells }
     project.deletedAt = new Date().toISOString()
     saveProjects(projects)
+    void refreshLinkProjects()
     return { ok: true }
   })
 
@@ -121,12 +123,14 @@ export function registerProjectHandlers(getWindow: () => BrowserWindow | undefin
     if (existing?.deletedAt) {
       delete existing.deletedAt
       saveProjects(projects)
+      void refreshLinkProjects()
     }
     if (existing) return existing
 
     const project: Project = { id: randomUUID(), name: basename(dirPath), path: dirPath }
     projects.push(project)
     saveProjects(projects)
+    void refreshLinkProjects()
     return project
   })
 

@@ -3,7 +3,7 @@
 
 import { execFile } from 'child_process'
 import { loadProjects, saveProjects } from './projects'
-import { dropNodeProject } from './node'
+import { dropMailboxProject } from './mailbox'
 import { dropWorkspaceLayout } from './workspaceLayouts'
 import { expiredProjectIds } from './projectPurgeCore'
 
@@ -27,7 +27,7 @@ function purgeGoData(lgrassdPath: string, id: string): Promise<void> {
 async function purgeOne(lgrassdPath: string, id: string): Promise<void> {
   await purgeGoData(lgrassdPath, id)
   dropWorkspaceLayout(id)
-  await dropNodeProject(id)
+  await dropMailboxProject(id)
   saveProjects(loadProjects().filter((p) => p.id !== id))
 }
 

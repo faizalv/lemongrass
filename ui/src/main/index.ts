@@ -49,7 +49,7 @@ import { registerAskTerminal } from './askTerminal'
 import { registerResterClientHandlers } from './resterClient'
 import { registerSSHPaneHandlers } from './sshPane'
 import { killAllRuns } from './sshRun'
-import { registerNodeHandlers } from './node'
+import { registerMailboxHandlers } from './mailbox'
 import {
   registerWindowControlHandlers,
   windowChromeOptions,
@@ -172,7 +172,7 @@ app.whenReady().then(async () => {
   registerVaultHandlers()
   registerResterClientHandlers()
   registerSSHPaneHandlers(lgrassdPath)
-  registerNodeHandlers()
+  registerMailboxHandlers(() => mainWindow)
   registerWindowControlHandlers(() => mainWindow)
   startWorkgroupBridge(() => mainWindow, lgrassdPath)
   registerWorkgroupHandlers(lgrassPath)

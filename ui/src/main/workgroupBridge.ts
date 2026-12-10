@@ -15,6 +15,7 @@ import { handleNudge } from './tabNudge'
 import { hookState, publishTabState, setTabStateWindow } from './tabSessions'
 import { handleWebOp, registerWebHandlers } from './web'
 import { handleDeviceActivity } from './deviceTabs'
+import { handleLinkHint, handleMailboxHint } from './mailbox'
 import {
   registerApprovalHandlers,
   requestApproval,
@@ -65,6 +66,11 @@ interface Proposal {
   command?: string
   args?: string[]
   flags?: Record<string, string>
+  // The `mailbox_hint` and `link_hint` ops' fields.
+  kind?: string
+  project_id?: string
+  mail_id?: string
+  grant_id?: string
 }
 
 interface Approved {
@@ -375,6 +381,8 @@ async function respond(
     if (request.op === 'ask_hint') return await handleAskHint()
     if (request.op === 'tab_state') return handleTabState(request)
     if (request.op === 'thinker_started') return handleThinkerStarted(request, getWindow)
+    if (request.op === 'mailbox_hint') return handleMailboxHint(request, getWindow)
+    if (request.op === 'link_hint') return handleLinkHint(request, getWindow)
     if (isConflictOp(request.op))
       return await handleConflictOp(request as unknown as ConflictOpRequest)
     return { ok: false, error: `unknown op ${String(request.op)}` }

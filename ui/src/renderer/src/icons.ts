@@ -70,11 +70,10 @@ export const webIcon: IconShape[] = [
   }
 ]
 
-// A broadcast: the project shared out, in waves. Unlike the linked circles of Workgroup.
-export const nodeIcon: IconShape[] = [
-  { tag: 'circle', attrs: { cx: 7, cy: 7, r: 1.3 } },
-  { tag: 'path', attrs: { d: 'M4.75 4.5a3.5 3.5 0 0 0 0 5M9.25 4.5a3.5 3.5 0 0 1 0 5' } },
-  { tag: 'path', attrs: { d: 'M2.75 2.5a6.3 6.3 0 0 0 0 9M11.25 2.5a6.3 6.3 0 0 1 0 9' } }
+// An envelope: the Mailbox for letters, readers, contacts and project sync.
+export const mailboxIcon: IconShape[] = [
+  { tag: 'rect', attrs: { x: 1.5, y: 3, width: 11, height: 8, rx: 1.2 } },
+  { tag: 'path', attrs: { d: 'M2 4l5 3.6L12 4' } }
 ]
 
 // A folder: the sidebar's Biblio and Files tree.

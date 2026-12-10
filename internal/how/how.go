@@ -72,6 +72,10 @@ var domains = map[string]map[string]action{
 	"keeper": {
 		"sweep": {summary: "Keep biblio/ and the code in agreement: `lgrass how keeper sweep`", run: keeperSweep},
 	},
+	"mailbox": {
+		"draft": {summary: "Draft an outgoing letter under biblio/mailbox/out/: `lgrass how mailbox draft`", run: static("mailbox/draft.md")},
+		"inbox": {summary: "Read and respond to incoming mail under biblio/mailbox/in/: `lgrass how mailbox inbox`", run: static("mailbox/inbox.md")},
+	},
 	"task": {
 		"close":    {summary: "Close a finished scratchpad task: `lgrass how task close <slug>`", runEnv: taskClose},
 		"handover": {summary: "Pause or hand over a task: `lgrass how task handover <slug>`", run: taskHandover},
@@ -122,6 +126,7 @@ var domainSummaries = map[string]string{
 	"git":          "resolve a git conflict the human handed you.",
 	"keeper":       "keep biblio/ and the code in agreement.",
 	"leader":       "declare and lead a workgroup.",
+	"mailbox":      "draft outgoing letters and work with incoming mail under biblio/mailbox/.",
 	"task":         "close or hand over a scratchpad task.",
 	"testing":      "verify a web or mobile flow, record video evidence when asked, and close the browser or device session when done.",
 	"thinker":      "work as a thinker in a workgroup.",
@@ -145,7 +150,7 @@ func Domains() []Domain {
 }
 
 // needsBiblio lists the domains whose steps read or write biblio/; the others, such as ask and git, work without it.
-var needsBiblio = map[string]bool{"keeper": true, "task": true, "toolbox": true, "work": true, "write": true}
+var needsBiblio = map[string]bool{"keeper": true, "mailbox": true, "task": true, "toolbox": true, "work": true, "write": true}
 
 // retiredDomains points a command from an older orientation at the action that replaced it, since a running session
 // keeps the orientation it started with.

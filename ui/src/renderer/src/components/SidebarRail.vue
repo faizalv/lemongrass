@@ -2,16 +2,16 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { AppIconButton } from '@sankasten/ui'
+import { AppBadge, AppIconButton } from '@sankasten/ui'
 import { onMounted } from 'vue'
 import GitPanelButton from './GitPanelButton.vue'
-import NodeModal from './NodeModal.vue'
+import MailboxModal from './MailboxModal.vue'
 import TabIcon from './TabIcon.vue'
 import WorkgroupPanelButton from './WorkgroupPanelButton.vue'
 import { selectSidebarPane, sidebarSettings, toggleSidebarPanel } from '../explorerSettings'
 import { behaviorIcon, filesIcon, sshIcon } from '../icons'
 import { behaviorLog, loadBehaviorLog } from '../behaviorLog'
-import { closeNodeModal, nodeStatus, startNodeStatus } from '../nodeStatus'
+import { closeMailboxModal, mailboxStatus, startMailboxStatus } from '../mailboxStatus'
 import { TOOL_KINDS, toolDot, toolTitle } from '../toolKinds'
 import { openBehaviorLog, type ProjectRef } from '../workspace'
 
@@ -25,9 +25,9 @@ function shown(pane: typeof sidebarSettings.pane): boolean {
   return !sidebarSettings.hidden && sidebarSettings.pane === pane
 }
 
-// The rail lives as long as a project is open, so it owns the app-wide node poll the Node
-// button's dot reads.
-onMounted(startNodeStatus)
+// The rail lives as long as a project is open, so it owns the app-wide Mailbox poll that drives
+// the status dot and unread badge.
+onMounted(startMailboxStatus)
 // The Behavior log button shows only while the log records; Settings flips the same store.
 onMounted(loadBehaviorLog)
 </script>
@@ -77,14 +77,21 @@ onMounted(loadBehaviorLog)
         :key="kind.id"
         size="sm"
         :label="toolTitle(kind, kind.status())"
-        :dot="toolDot(kind.status())"
+        :dot="kind.badge && kind.badge() > 0 ? undefined : toolDot(kind.status())"
         @click="kind.open(project)"
       >
         <TabIcon :shapes="kind.icon" />
+        <template v-if="kind.badge && kind.badge() > 0" #badge>
+          <AppBadge size="sm" tone="accent">{{ kind.badge() }}</AppBadge>
+        </template>
       </AppIconButton>
     </div>
 
-    <NodeModal v-if="nodeStatus.modalOpen" @close="closeNodeModal" />
+    <MailboxModal
+      v-if="mailboxStatus.modalOpen"
+      :active-project-id="(gitProject ?? project).id"
+      @close="closeMailboxModal"
+    />
   </nav>
 </template>
 

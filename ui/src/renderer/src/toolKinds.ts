@@ -2,12 +2,12 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import type { IconShape } from '@sankasten/ui'
-import { deviceIcon, nodeIcon, resterClientIcon, vaultIcon } from './icons'
-import { nodeStatus } from './nodeStatus'
+import { deviceIcon, mailboxIcon, resterClientIcon, vaultIcon } from './icons'
+import { mailboxStatus, openMailboxModal } from './mailboxStatus'
 import { vaultSession } from './vaultSession'
 import { openDevice, openResterClient, openVault, type ProjectRef } from './workspace'
 
-export type ToolId = 'vault' | 'device' | 'resterClient' | 'node'
+export type ToolId = 'vault' | 'device' | 'resterClient' | 'mailbox'
 
 export type ToolTone = 'neutral' | 'accent' | 'success' | 'danger'
 
@@ -24,6 +24,7 @@ export interface ToolKind {
   label: string
   icon: IconShape[]
   status: () => ToolStatus
+  badge?: () => number
   open: (project: ProjectRef) => void
 }
 
@@ -57,23 +58,25 @@ export const TOOL_KINDS: ToolKind[] = [
     open: openDevice
   },
   {
-    id: 'node',
-    label: 'Node',
-    icon: nodeIcon,
+    id: 'mailbox',
+    label: 'Mailbox',
+    icon: mailboxIcon,
     status: () => {
-      switch (nodeStatus.phase) {
-        case 'shared':
-          return { text: 'Shared', tone: 'success' }
+      const unread = mailboxStatus.unreadCount > 0 ? `, ${mailboxStatus.unreadCount} unread` : ''
+      switch (mailboxStatus.phase) {
+        case 'connected':
+          return { text: `Connected${unread}`, tone: 'success' }
         case 'connecting':
-          return { text: 'Connecting', tone: 'accent' }
+          return { text: `Connecting${unread}`, tone: 'accent' }
         case 'checking':
           return { text: 'Checking', tone: 'neutral' }
         default:
-          return { text: 'Off', tone: 'neutral' }
+          return { text: unread ? `${mailboxStatus.unreadCount} unread` : 'Off', tone: 'neutral' }
       }
     },
+    badge: () => mailboxStatus.unreadCount,
     open: () => {
-      nodeStatus.modalOpen = true
+      openMailboxModal()
     }
   }
 ]

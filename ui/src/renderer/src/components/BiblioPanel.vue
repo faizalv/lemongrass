@@ -37,6 +37,7 @@ import {
 } from '../explorerOps'
 import { FILE_OP_ICONS } from '../fileOpIcons'
 import { useBiblioSearch } from '../useBiblioSearch'
+import { mailboxStatus, openMailboxModal } from '../mailboxStatus'
 import type { BiblioScope } from '../biblioSearch'
 import type { BiblioNode, BiblioOpsResult, BiblioTree } from '../../../preload/types'
 
@@ -344,6 +345,23 @@ async function submitCreate(): Promise<void> {
           </AppCheckbox>
         </div>
       </TreeSearchBar>
+
+      <AppBanner
+        v-if="mailboxStatus.aheadByProject[project.id]?.ahead"
+        tone="info"
+        class="sync-ahead-hint"
+      >
+        Server is ahead.
+        <template #actions>
+          <AppButton
+            size="xs"
+            variant="ghost"
+            @click="openMailboxModal({ section: 'sync', projectId: project.id })"
+          >
+            Sync
+          </AppButton>
+        </template>
+      </AppBanner>
 
       <AppBanner v-if="opError" tone="danger" class="op-error" @click="opError = null">{{
         opError

@@ -6,24 +6,21 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/faizalv/lemongrass/internal/ipc"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
-	"github.com/faizalv/lemongrass/cmd/lgrass/version"
 	"github.com/faizalv/lemongrass/internal/config"
-	"github.com/faizalv/lemongrass/internal/node"
-	"github.com/faizalv/lemongrass/internal/nodesvc"
+	"github.com/faizalv/lemongrass/internal/ipc"
+	"github.com/faizalv/lemongrass/internal/link"
+	"github.com/faizalv/lemongrass/internal/linksvc"
 	"github.com/faizalv/lemongrass/internal/privfs"
+	"github.com/faizalv/lemongrass/internal/project"
 )
 
-const nodeSyncInterval = 15 * time.Second
-
-func cmdNode(args []string) {
+func cmdLink(args []string) {
 	if len(args) == 0 || args[0] != "run" {
-		fmt.Fprintln(os.Stderr, "usage: lgrassd node run")
+		fmt.Fprintln(os.Stderr, "usage: lgrassd link run")
 		os.Exit(1)
 	}
 	if err := privfs.MkdirAll(config.Dir()); err != nil {
@@ -31,7 +28,13 @@ func cmdNode(args []string) {
 		os.Exit(1)
 	}
 
-	sockPath := nodesvc.SocketPath()
+	svc, err := linksvc.NewService(link.ConfigPath(), link.StatePath(), project.List)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+
+	sockPath := linksvc.SocketPath()
 	l, err := ipc.Listen(sockPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -39,12 +42,11 @@ func cmdNode(args []string) {
 	}
 	defer l.Close()
 
-	svc := nodesvc.NewService(node.NewStore(node.ConfigPath()), node.NewLibrary(), nodesvc.DefaultProvider(version.Version))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	done := make(chan struct{})
 	go func() {
-		svc.Run(ctx, nodeSyncInterval)
+		svc.Run(ctx)
 		close(done)
 	}()
 	go func() {
@@ -52,7 +54,7 @@ func cmdNode(args []string) {
 		l.Close()
 	}()
 
-	fmt.Printf("lgrassd node: listening on %s\n", sockPath)
+	fmt.Printf("lgrassd link: listening on %s\n", sockPath)
 	if err := svc.Serve(l); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)

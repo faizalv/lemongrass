@@ -7,12 +7,14 @@ import { homedir } from 'os'
 import { join } from 'path'
 import { ipcConnect } from './ipcAddress'
 
+type DaemonName = 'vault' | 'agent' | 'mailbox' | 'link'
+
 // True if our daemon already listens under name -- one started manually, or
 // left running by a previous launch. A short timeout stands in for the
 // ENOENT/ECONNREFUSED case (nothing there yet). On Windows a pipe that does
 // not greet with our token is not ours: the daemon spawned next fails to take
 // the name and logs it.
-function probe(name: 'vault' | 'agent' | 'node'): Promise<boolean> {
+function probe(name: DaemonName): Promise<boolean> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), 300)
     ipcConnect(name).then(
@@ -33,7 +35,7 @@ function probe(name: 'vault' | 'agent' | 'node'): Promise<boolean> {
 
 const spawned: ChildProcess[] = []
 
-function spawnDaemon(lgrassdPath: string, subcommand: 'vault' | 'agent' | 'node'): void {
+function spawnDaemon(lgrassdPath: string, subcommand: DaemonName): void {
   const logDir = join(homedir(), '.lemongrass', 'logs')
   mkdirSync(logDir, { recursive: true })
   const logFd = openSync(join(logDir, `${subcommand}.log`), 'a')
@@ -47,15 +49,16 @@ function spawnDaemon(lgrassdPath: string, subcommand: 'vault' | 'agent' | 'node'
   spawned.push(proc)
 }
 
-// Starts the vault, agent and node daemons if nothing is listening on their
+// Starts the vault, agent, mailbox and link daemons if nothing is listening on their
 // sockets yet. Never throws -- a launch never fails over this, matching
 // installLgrassd's own "never fails a launch" stance; a failure to start
-// just leaves the sockets missing, which the vault IPC calls already
-// surface as their own error.
+// just leaves the sockets missing, which the IPC calls already surface as their
+// own error.
 export async function ensureDaemonsRunning(lgrassdPath: string): Promise<void> {
   if (!(await probe('vault'))) spawnDaemon(lgrassdPath, 'vault')
   if (!(await probe('agent'))) spawnDaemon(lgrassdPath, 'agent')
-  if (!(await probe('node'))) spawnDaemon(lgrassdPath, 'node')
+  if (!(await probe('mailbox'))) spawnDaemon(lgrassdPath, 'mailbox')
+  if (!(await probe('link'))) spawnDaemon(lgrassdPath, 'link')
 }
 
 // Kills only the daemons this session itself spawned -- one that was
