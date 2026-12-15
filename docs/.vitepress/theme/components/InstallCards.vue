@@ -13,7 +13,9 @@ const platforms = [
     id: 'fedora',
     name: 'Fedora',
     mark: FEDORA_MARK,
-    text: `Install the rpm from the <a href="${RELEASES}">latest release</a>. The app updates itself from Settings, Updates.`
+    text: 'Add the signed DNF repository and install Lemongrass. Updates arrive through <code>dnf upgrade</code> or Settings, Updates.',
+    command:
+      'sudo dnf config-manager addrepo --from-repofile=https://pkg.lemongrass.sankasten.com/rpm/lemongrass.repo\nsudo dnf install lemongrass'
   },
   {
     id: 'macos',

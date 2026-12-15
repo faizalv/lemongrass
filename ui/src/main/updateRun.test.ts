@@ -3,7 +3,14 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { runUntilExec } from './updateRun.ts'
+import { run, runUntilExec } from './updateRun.ts'
+
+test('run includes stdout in the error when stderr is empty', async () => {
+  await assert.rejects(
+    run('sh', ['-c', 'echo "Header RSA/SHA512 Signature: NOKEY"; exit 1']),
+    /NOKEY/
+  )
+})
 
 test('calls onExec once the process execs another program', async () => {
   let calls = 0

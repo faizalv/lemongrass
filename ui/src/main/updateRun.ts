@@ -5,13 +5,21 @@ import { execFile } from 'child_process'
 import { readFile } from 'fs/promises'
 import { basename } from 'path'
 
-// Rejects with stderr as the message and the exit code on the error, so a caller can tell a dismissed
-// password prompt from a failed install.
-export function run(command: string, args: string[]): Promise<void> {
+function failureMessage(stdout: string, stderr: string, fallback: string): string {
+  return [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || fallback
+}
+
+// Rejects with stderr/stdout as the message and the exit code on the error, so a caller can tell a
+// dismissed password prompt or rpm -Kv NOKEY output from another failure.
+export function run(command: string, args: string[], env?: NodeJS.ProcessEnv): Promise<void> {
   return new Promise((resolve, reject) => {
-    execFile(command, args, { encoding: 'utf8' }, (failure, _stdout, stderr) => {
+    execFile(command, args, { encoding: 'utf8', env }, (failure, stdout, stderr) => {
       if (!failure) return resolve()
-      reject(Object.assign(new Error(stderr.trim() || failure.message), { code: failure.code }))
+      reject(
+        Object.assign(new Error(failureMessage(stdout, stderr, failure.message)), {
+          code: failure.code
+        })
+      )
     })
   })
 }
@@ -28,11 +36,15 @@ export function runUntilExec(
   return new Promise((resolve, reject) => {
     let exited = false
     let timer: NodeJS.Timeout | null = null
-    const child = execFile(command, args, { encoding: 'utf8' }, (failure, _stdout, stderr) => {
+    const child = execFile(command, args, { encoding: 'utf8' }, (failure, stdout, stderr) => {
       exited = true
       if (timer) clearTimeout(timer)
       if (!failure) return resolve()
-      reject(Object.assign(new Error(stderr.trim() || failure.message), { code: failure.code }))
+      reject(
+        Object.assign(new Error(failureMessage(stdout, stderr, failure.message)), {
+          code: failure.code
+        })
+      )
     })
     const pid = child.pid
     if (pid === undefined) return

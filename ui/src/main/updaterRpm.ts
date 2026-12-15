@@ -4,6 +4,7 @@
 import { app } from 'electron'
 import { rpmAssetName } from './updateVersion'
 import { run, runUntilExec } from './updateRun'
+import { formatRpmVerifyError, isMissingRpmKeyOutput, RPM_NOKEY_MESSAGE } from './updaterRpmVerify'
 import type { UpdatePlatform } from './updatePlatform'
 
 const RPM = '/usr/bin/rpm'
@@ -19,6 +20,17 @@ export async function unsupportedReason(): Promise<string | null> {
   return null
 }
 
+// Verify the package signature before invoking pkexec so a missing GPG key fails immediately with
+// import instructions instead of showing a password prompt first. LC_ALL=C keeps rpm's NOKEY marker
+// independent of desktop locale.
+async function verifySignature(file: string): Promise<void> {
+  try {
+    await run(RPM, ['-Kv', file], { ...process.env, LC_ALL: 'C' })
+  } catch (err) {
+    throw formatRpmVerifyError(err)
+  }
+}
+
 // pkexec shows the desktop's polkit password prompt and then becomes rpm, which ends the authorizing
 // phase. It exits 126 when the prompt is dismissed.
 async function install(
@@ -26,11 +38,16 @@ async function install(
   _version: string,
   onInstalling: () => void
 ): Promise<string | null> {
+  await verifySignature(file)
   try {
     await runUntilExec('pkexec', [RPM, '-U', file], onInstalling)
   } catch (err) {
     if ((err as { code?: unknown }).code === 126) {
       throw new Error('updater: the password prompt was dismissed, nothing was installed')
+    }
+    const output = err instanceof Error ? err.message : String(err)
+    if (isMissingRpmKeyOutput(output)) {
+      throw new Error(RPM_NOKEY_MESSAGE)
     }
     throw err
   }

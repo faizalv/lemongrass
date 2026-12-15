@@ -59,7 +59,8 @@ function copy(text: string): void {
       </li>
       <li v-if="isMac">Move Lemongrass from Applications to the Trash.</li>
       <li v-else>
-        Remove the package:
+        Remove the package (and optionally delete <code>/etc/yum.repos.d/lemongrass.repo</code> if
+        you added the DNF repository):
         <div class="command">
           <code>{{ removeCommand }}</code>
           <AppIconButton

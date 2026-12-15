@@ -1,9 +1,10 @@
 # Builds the x86_64 rpm, the arm64 and x64 macOS dmgs and the Windows x64 setup.exe for a pushed v<version> tag,
-# versioned from the tag, and publishes them with one SHA256SUMS as a GitHub Release. A manual run (Run workflow)
-# builds and checks every package from the chosen branch and attaches them to the run as an artifact, publishing
-# nothing. The in-app updater reads the latest release and verifies the rpm, the dmg or the setup.exe against
-# SHA256SUMS, so their names are fixed. A tag run also attests every package's build provenance, which is how a user
-# checks a download is ours, since the setup.exe is unsigned and the dmgs are signed only ad hoc.
+# versioned from the tag, and publishes them with one SHA256SUMS as a GitHub Release. Stable tags also update the
+# signed DNF repository on Cloudflare R2 (pkg.lemongrass.sankasten.com/rpm/). A manual run (Run workflow) builds and
+# checks every package from the chosen branch and attaches them to the run as an artifact, publishing nothing. The
+# in-app updater reads the latest release and verifies the rpm, the dmg or the setup.exe against SHA256SUMS, so their
+# names are fixed. A tag run also attests every package's build provenance, which is how a user checks a download is
+# ours, since the setup.exe is unsigned and the dmgs are signed only ad hoc.
 name: Release
 
 on:
@@ -48,10 +49,69 @@ jobs:
             scripts/check-glibc-floor.sh ui/dist/linux-unpacked
           '
 
+      # Signing runs on the ubuntu runner after the AlmaLinux 8 build container exits: the build container is pinned to
+      # AlmaLinux 8 only for the glibc 2.28 floor, and signing outside it keeps the private key out of the build image
+      # and uses a newer rpmsign compatible with Fedora 45 (RPM 6.1 + Sequoia PGP). The fingerprint comes from the
+      # committed public key so a mismatched secret fails the job before upload.
+      - name: Sign and verify rpm
+        env:
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RPM_GPG_PRIVATE_KEY" ]; then
+            if [ "${{ github.ref_type }}" = "tag" ]; then
+              echo "RPM_GPG_PRIVATE_KEY secret is required for tag releases" >&2
+              exit 1
+            fi
+            echo "RPM_GPG_PRIVATE_KEY is unset on non-tag run; skipping rpm signing."
+            exit 0
+          fi
+
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm
+
+          GNUPGHOME="$(mktemp -d)"
+          RPMDB="$(mktemp -d)"
+          PASSFILE=""
+          trap 'rm -rf "$GNUPGHOME" "$RPMDB" ${PASSFILE:+"$PASSFILE"}' EXIT
+          chmod 700 "$GNUPGHOME"
+          export GNUPGHOME
+
+          GPG_PASS_ARGS=()
+          PASS_ARGS=""
+          if [ -n "$RPM_GPG_PASSPHRASE" ]; then
+            PASSFILE="$(mktemp)"
+            chmod 600 "$PASSFILE"
+            printf '%s' "$RPM_GPG_PASSPHRASE" > "$PASSFILE"
+            GPG_PASS_ARGS=(--passphrase-file "$PASSFILE")
+            PASS_ARGS="--passphrase-file $PASSFILE"
+          fi
+
+          printf '%s\n' "$RPM_GPG_PRIVATE_KEY" | gpg --batch --pinentry-mode loopback "${GPG_PASS_ARGS[@]}" --import
+          FPR="$(gpg --show-keys --with-colons build/rpm/RPM-GPG-KEY-lemongrass | awk -F: '$1 == "fpr" { print $10; exit }')"
+          gpg --list-secret-keys --with-colons "$FPR" >/dev/null
+
+          rpmsign \
+            --define "_gpg_name $FPR" \
+            --define "_gpg_digest_algo sha512" \
+            --define "__gpg_sign_cmd %{__gpg} --batch --no-verbose --no-armor --pinentry-mode loopback $PASS_ARGS --no-secmem-warning --digest-algo %{_gpg_digest_algo} -u %{_gpg_name} -sbo %{__signature_filename} %{__plaintext_filename}" \
+            --addsign ui/dist/lemongrass-*.x86_64.rpm
+
+          rpm --dbpath "$RPMDB" --import build/rpm/RPM-GPG-KEY-lemongrass
+          rpm --dbpath "$RPMDB" --define "_pkgverify_level all" -K ui/dist/lemongrass-*.x86_64.rpm
+          rpm -qp --qf '%{SIGPGP:pgpsig}\n' ui/dist/lemongrass-*.x86_64.rpm
+
       - uses: actions/upload-artifact@v4
         with:
           name: rpm
           path: ui/dist/lemongrass-*.x86_64.rpm
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm-gpg-key
+          path: build/rpm/RPM-GPG-KEY-lemongrass
           if-no-files-found: error
 
   mac:
@@ -224,3 +284,124 @@ jobs:
         with:
           files: release/*
           prerelease: ${{ contains(github.ref_name, '-') }}
+
+  # Publishes stable tags only (never prereleases or manual runs) to the Cloudflare R2 DNF repository behind
+  # pkg.lemongrass.sankasten.com/rpm/. Keeps the latest 5 releases in R2 while GitHub Releases archives all older
+  # versions. New packages and hashed repodata files upload before repomd.xml and repomd.xml.asc are replaced, and
+  # pruned files are deleted last so live dnf clients never see broken metadata mid-publish.
+  publish-rpm-repo:
+    name: publish-rpm-repo
+    needs: [release]
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpm
+          path: new-rpm
+
+      - name: Build and publish DNF repository to R2
+        env:
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+          # AWS CLI v2 defaults to CRC32/CRC64NVME checksum headers that Cloudflare R2 rejects unless restricted.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends createrepo-c
+
+          R2_ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          GNUPGHOME="$(mktemp -d)"
+          PASSFILE=""
+          trap 'rm -rf "$GNUPGHOME" ${PASSFILE:+"$PASSFILE"}' EXIT
+          chmod 700 "$GNUPGHOME"
+          export GNUPGHOME
+
+          GPG_PASS_ARGS=()
+          if [ -n "$RPM_GPG_PASSPHRASE" ]; then
+            PASSFILE="$(mktemp)"
+            chmod 600 "$PASSFILE"
+            printf '%s' "$RPM_GPG_PASSPHRASE" > "$PASSFILE"
+            GPG_PASS_ARGS=(--passphrase-file "$PASSFILE")
+          fi
+
+          printf '%s\n' "$RPM_GPG_PRIVATE_KEY" | gpg --batch --pinentry-mode loopback "${GPG_PASS_ARGS[@]}" --import
+          FPR="$(gpg --show-keys --with-colons build/rpm/RPM-GPG-KEY-lemongrass | awk -F: '$1 == "fpr" { print $10; exit }')"
+          gpg --list-secret-keys --with-colons "$FPR" >/dev/null
+
+          mkdir -p repo/x86_64
+          aws s3 sync "s3://${R2_BUCKET}/rpm/x86_64" repo/x86_64 \
+            --endpoint-url "$R2_ENDPOINT" \
+            --exclude "*" --include "lemongrass-*.x86_64.rpm"
+          cp new-rpm/lemongrass-*.x86_64.rpm repo/x86_64/
+
+          mapfile -t rpms < <(find repo/x86_64 -maxdepth 1 -name 'lemongrass-*.x86_64.rpm' -printf '%f\n' | sort -V)
+          if (( ${#rpms[@]} > 5 )); then
+            for old in "${rpms[@]:0:${#rpms[@]}-5}"; do
+              rm -f "repo/x86_64/$old"
+            done
+          fi
+
+          createrepo_c --checksum sha256 repo/x86_64
+
+          gpg --batch --yes --pinentry-mode loopback "${GPG_PASS_ARGS[@]}" \
+            --digest-algo sha512 --local-user "$FPR" --detach-sign --armor \
+            --output repo/x86_64/repodata/repomd.xml.asc \
+            repo/x86_64/repodata/repomd.xml
+          gpg --verify repo/x86_64/repodata/repomd.xml.asc repo/x86_64/repodata/repomd.xml
+
+          # 1. Upload immutable packages and hashed metadata before swapping repomd.xml.
+          aws s3 sync repo/x86_64 "s3://${R2_BUCKET}/rpm/x86_64" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --exclude "*" --include "lemongrass-*.x86_64.rpm" \
+            --cache-control "public, max-age=2592000, immutable"
+          aws s3 sync repo/x86_64/repodata "s3://${R2_BUCKET}/rpm/x86_64/repodata" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --exclude "repomd.xml" --exclude "repomd.xml.asc" \
+            --cache-control "public, max-age=2592000, immutable"
+
+          # 2. Swap repomd.xml and its signature with a 5-minute TTL honored by the Cloudflare Cache Rule.
+          aws s3 cp repo/x86_64/repodata/repomd.xml "s3://${R2_BUCKET}/rpm/x86_64/repodata/repomd.xml" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "application/xml" \
+            --cache-control "public, max-age=300"
+          aws s3 cp repo/x86_64/repodata/repomd.xml.asc "s3://${R2_BUCKET}/rpm/x86_64/repodata/repomd.xml.asc" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "text/plain; charset=utf-8" \
+            --cache-control "public, max-age=300"
+
+          # 3. Publish repo config, public key, and robots.txt.
+          aws s3 cp build/rpm/lemongrass.repo "s3://${R2_BUCKET}/rpm/lemongrass.repo" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "text/plain; charset=utf-8" \
+            --cache-control "public, max-age=300"
+          aws s3 cp build/rpm/RPM-GPG-KEY-lemongrass "s3://${R2_BUCKET}/rpm/RPM-GPG-KEY-lemongrass" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "text/plain; charset=utf-8" \
+            --cache-control "public, max-age=300"
+          aws s3 cp build/rpm/robots.txt "s3://${R2_BUCKET}/robots.txt" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "text/plain; charset=utf-8" \
+            --cache-control "public, max-age=300"
+
+          # 4. Prune old hashed metadata and retired rpms last.
+          aws s3 sync repo/x86_64/repodata "s3://${R2_BUCKET}/rpm/x86_64/repodata" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --exclude "repomd.xml" --exclude "repomd.xml.asc" --delete \
+            --cache-control "public, max-age=2592000, immutable"
+          aws s3 sync repo/x86_64 "s3://${R2_BUCKET}/rpm/x86_64" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --exclude "*" --include "lemongrass-*.x86_64.rpm" --delete \
+            --cache-control "public, max-age=2592000, immutable"

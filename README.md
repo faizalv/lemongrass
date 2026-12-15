@@ -26,7 +26,7 @@ Linux is the primary platform. macOS (arm64 and x64) and Windows x64 are release
 
 ## Install
 
-- **Fedora and other rpm distributions:** install the rpm from the [latest release](https://github.com/faizalv/lemongrass/releases).
+- **Fedora and other rpm distributions:** add the official DNF repository (`sudo dnf config-manager addrepo --from-repofile=https://pkg.lemongrass.sankasten.com/rpm/lemongrass.repo`) and run `sudo dnf install lemongrass`. DNF 4 and direct rpm steps are on the [install page](https://lemongrass.sankasten.com/install#linux).
 - **macOS:** run `curl -fsSL https://raw.githubusercontent.com/faizalv/lemongrass/main/scripts/install-mac.sh | bash` in Terminal. It installs the dmg for your chip and opens the app with no warning. To install the dmg by hand, follow the steps under [macOS](https://lemongrass.sankasten.com/install#macos).
 - **Windows 10 or 11 (x64):** download `lemongrass-<version>-setup.exe` from the [latest release](https://github.com/faizalv/lemongrass/releases) and run it. It is not code signed, so Windows asks once: click More info, then Run anyway.
 
