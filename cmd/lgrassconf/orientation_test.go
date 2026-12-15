@@ -42,8 +42,11 @@ func TestOrientationCarriesTheConvention(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := string(data)
-		if !strings.Contains(text, "# The biblio convention") || !strings.Contains(text, "## The five folders") {
+		if !strings.Contains(text, "# The biblio convention") || !strings.Contains(text, "## The folders") {
 			t.Errorf("%s does not carry the biblio convention", name)
+		}
+		if !strings.Contains(text, "`biblio/mailbox/`") || !strings.Contains(text, "both you and the human write in it") {
+			t.Errorf("%s misses mailbox or human terminology in the biblio convention", name)
 		}
 		if strings.Contains(text, "MANDATORY: invoke bibliothek") || strings.Contains(text, "name: bibliothek") {
 			t.Errorf("%s carries the autoload trigger or the skill frontmatter", name)
@@ -104,12 +107,25 @@ func TestOrientationIsAdaptedPerVendor(t *testing.T) {
 		}
 		// A command the model would hand the human goes through lemongrass instead, worded the same for every vendor.
 		for vendor, text := range map[string]string{"claude": claudeText, "codex": codexText, "agy": agyText} {
-			if !strings.Contains(text, "When you would tell the human to run a command themselves") {
-				t.Errorf("%s %s lacks the hand-off sentence", vendor, role)
+			if !strings.Contains(text, "Whenever a command needs the human to approve or run it") {
+				t.Errorf("%s %s lacks the command hand-off rule", vendor, role)
 			}
 			// The agent's own safety layer can hold a call and reject it unanswered, which no lemongrass gate sees.
-			if !strings.Contains(text, "Your own agent can still hold a risky call for the human") {
-				t.Errorf("%s %s lacks the held-call paragraph", vendor, role)
+			if !strings.Contains(text, "your own agent would hold and reject it on timeout") {
+				t.Errorf("%s %s lacks the agent-held call rule", vendor, role)
+			}
+			if !strings.Contains(text, "Only a Claude, Codex or Antigravity tab can drive it.") {
+				t.Errorf("%s %s misses Antigravity in web channel support", vendor, role)
+			}
+		}
+		if role == "tab.md" && strings.Contains(claudeText, "If you were started as a thinker") {
+			t.Errorf("tab.md still carries the stray thinker line")
+		}
+		if role == "thinker.md" {
+			for _, tabOnly := range []string{"lgrass how ask request", "offer it to the human in chat"} {
+				if strings.Contains(claudeText, tabOnly) {
+					t.Errorf("thinker.md still carries tab-only rule %q", tabOnly)
+				}
 			}
 		}
 		if !strings.Contains(codexText, "changes to Codex's config, hooks or the lemongrass binaries") {
