@@ -18,7 +18,8 @@ permissions:
 jobs:
   rpm:
     name: rpm
-    runs-on: ubuntu-latest
+    # Pinned like mac and windows: RPM 6's signing macros differ from RPM 4, so the host runner stays fixed.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
 
@@ -79,28 +80,31 @@ jobs:
           export GNUPGHOME
 
           GPG_PASS_ARGS=()
-          PASS_ARGS=""
+          SIGN_EXTRA_ARGS="--batch --pinentry-mode loopback"
           if [ -n "$RPM_GPG_PASSPHRASE" ]; then
             PASSFILE="$(mktemp)"
             chmod 600 "$PASSFILE"
             printf '%s' "$RPM_GPG_PASSPHRASE" > "$PASSFILE"
             GPG_PASS_ARGS=(--passphrase-file "$PASSFILE")
-            PASS_ARGS="--passphrase-file $PASSFILE"
+            SIGN_EXTRA_ARGS="$SIGN_EXTRA_ARGS --passphrase-file $PASSFILE"
           fi
 
           printf '%s\n' "$RPM_GPG_PRIVATE_KEY" | gpg --batch --pinentry-mode loopback "${GPG_PASS_ARGS[@]}" --import
           FPR="$(gpg --show-keys --with-colons build/rpm/RPM-GPG-KEY-lemongrass | awk -F: '$1 == "fpr" { print $10; exit }')"
           gpg --list-secret-keys --with-colons "$FPR" >/dev/null
 
+          # RPM 6 replaced __plaintext_filename/__signature_filename in __gpg_sign_cmd with positional args, so extend
+          # the built-in macro through _gpg_sign_cmd_extra_args instead of overriding __gpg_sign_cmd.
           rpmsign \
             --define "_gpg_name $FPR" \
+            --define "_gpg_path $GNUPGHOME" \
             --define "_gpg_digest_algo sha512" \
-            --define "__gpg_sign_cmd %{__gpg} --batch --no-verbose --no-armor --pinentry-mode loopback $PASS_ARGS --no-secmem-warning --digest-algo %{_gpg_digest_algo} -u %{_gpg_name} -sbo %{__signature_filename} %{__plaintext_filename}" \
+            --define "_gpg_sign_cmd_extra_args $SIGN_EXTRA_ARGS" \
             --addsign ui/dist/lemongrass-*.x86_64.rpm
 
           rpm --dbpath "$RPMDB" --import build/rpm/RPM-GPG-KEY-lemongrass
           rpm --dbpath "$RPMDB" --define "_pkgverify_level all" -K ui/dist/lemongrass-*.x86_64.rpm
-          rpm -qp --qf '%{SIGPGP:pgpsig}\n' ui/dist/lemongrass-*.x86_64.rpm
+          rpm -qp --qf '%{OPENPGP:pgpsig}\n' ui/dist/lemongrass-*.x86_64.rpm
 
       - uses: actions/upload-artifact@v4
         with:
@@ -293,7 +297,7 @@ jobs:
     name: publish-rpm-repo
     needs: [release]
     if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
