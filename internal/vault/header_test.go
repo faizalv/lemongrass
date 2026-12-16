@@ -63,8 +63,8 @@ func TestPutResterRejectsBadHeaders(t *testing.T) {
 		{"empty name", []Header{{Name: "", Value: "v"}}, "header name is empty"},
 		{"space in name", []Header{{Name: "X Tenant", Value: "v"}}, `header name "X Tenant" has a character not allowed`},
 		{"newline in value", []Header{{Name: "X-Tenant", Value: "a\r\nX-Evil: 1"}}, `header "X-Tenant" has a value that is not a single line`},
-		{"proxy header", []Header{{Name: "content-type", Value: "text/plain"}}, `header "content-type" is set by the proxy`},
-		{"token header", []Header{{Name: "X-API-Key", Value: "other"}}, `header "X-API-Key" is set by the proxy`},
+		{"proxy header", []Header{{Name: "content-type", Value: "text/plain"}}, `the "content-type" header is set by the vault itself from the request body, so it cannot be set here`},
+		{"token header", []Header{{Name: "X-API-Key", Value: "other"}}, `the "X-API-Key" header carries each user's token, so it cannot be set here`},
 		{"repeated", []Header{{Name: "X-Tenant", Value: "1"}, {Name: "x-tenant", Value: "2"}}, `header "x-tenant" is set more than once`},
 	}
 	for _, c := range cases {

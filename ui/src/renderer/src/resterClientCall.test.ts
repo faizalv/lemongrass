@@ -3,7 +3,13 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apiUsers, buildCall, withBodyDefaults } from './resterClientCall.ts'
+import {
+  apiUsers,
+  buildCall,
+  userKind,
+  userSuppliedHeaders,
+  withBodyDefaults
+} from './resterClientCall.ts'
 import type { VaultResterUser } from '../../preload/types'
 
 const request = {
@@ -56,16 +62,24 @@ test('an empty user under a rester is sent as no user, and Plain never is', () =
   assert.equal(buildCall({ ...request, rester: '', environment: '', user: '' }).noUser, undefined)
 })
 
-test('apiUsers keeps assigned users that can log in or carry a token', () => {
-  const user = (Name: string, envs: string[], Token = ''): VaultResterUser => ({
-    Name,
-    Fields: null,
-    FieldTypes: null,
-    Token,
-    Tags: null,
-    Environments: envs,
-    Overrides: null
-  })
+const user = (
+  Name: string,
+  envs: string[],
+  Token = '',
+  BasicAuth = false,
+  Fields: Record<string, string> | null = null
+): VaultResterUser => ({
+  Name,
+  Fields,
+  FieldTypes: null,
+  Token,
+  Tags: null,
+  Environments: envs,
+  Overrides: null,
+  BasicAuth
+})
+
+test('apiUsers keeps assigned users that can log in, carry a token or send basic auth', () => {
   const rester = {
     API: {
       LoginEndpoint: '',
@@ -80,18 +94,64 @@ test('apiUsers keeps assigned users that can log in or carry a token', () => {
     Users: [
       user('login', ['staging']),
       user('token', ['staging'], 't'),
-      user('elsewhere', ['prod'], 't')
+      user('elsewhere', ['prod'], 't'),
+      user('basic', ['staging'], '', true, { username: 'ops', password: 'pw' }),
+      user('nameless', ['staging'], '', true, { password: 'pw' })
     ]
   }
   assert.deepEqual(
     apiUsers(rester, 'staging').map((u) => u.Name),
-    ['token']
+    ['token', 'basic']
   )
   rester.API.LoginEndpoint = '/login'
   assert.deepEqual(
     apiUsers(rester, 'staging').map((u) => u.Name),
-    ['login', 'token']
+    ['login', 'token', 'basic']
   )
+  assert.deepEqual(rester.Users.slice(0, 4).map(userKind), ['Login', 'Token', 'Token', 'Basic'])
+})
+
+test('a call as a user leaves out the headers the vault supplies, and no user sends them', () => {
+  const rester = {
+    API: {
+      LoginEndpoint: '/login',
+      TokenPath: '',
+      TTLOrigin: '',
+      FixedTTLSeconds: 0,
+      TokenPlacement: { Kind: 'header' as const, Name: 'X-Token', Prefix: '' },
+      Headers: null
+    },
+    Web: null,
+    App: null,
+    Environments: [],
+    Users: [user('alice', []), user('ops', [], '', true)]
+  }
+  assert.deepEqual(userSuppliedHeaders(rester, 'alice'), [
+    'authorization',
+    'proxy-authorization',
+    'cookie',
+    'x-token'
+  ])
+  assert.deepEqual(userSuppliedHeaders(rester, 'ops'), [
+    'authorization',
+    'proxy-authorization',
+    'cookie'
+  ])
+  assert.deepEqual(userSuppliedHeaders(rester, ''), [])
+
+  const withAuth = {
+    ...request,
+    headers: [
+      { name: ' authorization ', value: 'Basic eDp5' },
+      { name: 'X-Token', value: 't' },
+      { name: 'X-Trace', value: '1' }
+    ]
+  }
+  assert.deepEqual(buildCall(withAuth, userSuppliedHeaders(rester, 'ops')).headers, [
+    { name: 'X-Token', value: 't' },
+    { name: 'X-Trace', value: '1' }
+  ])
+  assert.equal(buildCall(withAuth).headers.length, 3)
 })
 
 test('a multipart body travels as named parts and a file body as its path', () => {

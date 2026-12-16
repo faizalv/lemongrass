@@ -114,14 +114,14 @@ func TestHumanNoUserSendsOwnAuthWithoutLogin(t *testing.T) {
 	}
 
 	call.Headers = []vault.Header{{Name: "Host", Value: "elsewhere.test"}}
-	if _, err := svc.HumanRequest("root-secret", call); err == nil || !strings.Contains(err.Error(), "set by the proxy") {
+	if _, err := svc.HumanRequest("root-secret", call); err == nil || !strings.Contains(err.Error(), `the "Host" header is set by the HTTP connection itself, so remove it from the call`) {
 		t.Errorf("Host on a no-user call: err = %v, want a proxy-header refusal", err)
 	}
 
 	// A call as a user still may not carry its own credentials.
 	asUser := humanCall("bob", "GET", "/api/echo")
 	asUser.Headers = []vault.Header{{Name: "Authorization", Value: "Basic x"}}
-	if _, err := svc.HumanRequest("root-secret", asUser); err == nil || !strings.Contains(err.Error(), "set by the proxy") {
+	if _, err := svc.HumanRequest("root-secret", asUser); err == nil || !strings.Contains(err.Error(), `the vault adds the "Authorization" header itself`) {
 		t.Errorf("Authorization as a user: err = %v, want a refusal", err)
 	}
 }

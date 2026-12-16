@@ -176,7 +176,7 @@ func TestValidate(t *testing.T) {
 		{"unnamed environment", func(r *Rester) { r.Environments[1].Name = " " }, "has no name"},
 		{"bad base url", func(r *Rester) { r.Environments[0].BaseURL = "localhost:8080" }, "base URL"},
 		{"origin with a path", func(r *Rester) { r.Environments[0].Origin = "http://localhost:3000/app" }, "has no path"},
-		{"environment header set by the proxy", func(r *Rester) { r.Environments[0].Headers = []Header{{Name: "authorization", Value: "x"}} }, "set by the proxy"},
+		{"environment header set by the proxy", func(r *Rester) { r.Environments[0].Headers = []Header{{Name: "authorization", Value: "x"}} }, `the "authorization" header carries each user's token, so it cannot be set here`},
 		{"bad login step action", func(r *Rester) { r.Web.Login[0].Action = "hover" }, "unknown action"},
 		{"fill without a field", func(r *Rester) { r.Web.Login[1].Field = "" }, "needs a selector and a field"},
 		{"wait with nothing to wait for", func(r *Rester) { r.Web.Login = []LoginStep{{Action: StepWait}} }, "needs a selector or a URL pattern"},

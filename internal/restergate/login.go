@@ -33,6 +33,9 @@ func (g *Gate) TestResterLogin(api vault.ResterAPI, env vault.Environment, user 
 		TokenPlacement:  api.TokenPlacement,
 		Headers:         vault.MergeHeaders(api.Headers, env.Headers),
 	}
+	if user.BasicAuth {
+		return errors.New("restergate: basic auth has no login call to test, the username and password are checked on the first call")
+	}
 	if user.IsBYOT() {
 		_, err := byotExpiry(rester, user)
 		return err

@@ -108,13 +108,28 @@ func (g *Gate) send(owner tokenOwner, rester vault.ResolvedRester, user, method 
 	if err := checkRequestBody(body, contentType); err != nil {
 		return nil, err
 	}
+	resterUser, err := findResterUser(rester, user)
+	if err != nil {
+		return nil, err
+	}
+	// A basic auth user's credential is built from its fields on every call and never cached, so
+	// it never reads as used and a 401 or 403 comes back as itself rather than as a stale token.
+	if resterUser.BasicAuth {
+		rester.TokenPlacement = vault.BasicPlacement()
+	}
 	if err := checkCallHeaders(rester, headers, false); err != nil {
 		return nil, err
 	}
 
-	token, everUsed, err := g.obtainToken(owner, rester, user)
-	if err != nil {
-		return nil, err
+	var token string
+	var everUsed bool
+	if resterUser.BasicAuth {
+		token = basicCredential(resterUser)
+	} else {
+		token, everUsed, err = g.obtainToken(owner, rester, user)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	resp, err := sendHTTPRequest(rester, token, method, target, body, contentType, headers, stream)

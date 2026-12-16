@@ -22,6 +22,11 @@ import type { ResterClientBodyKind, ResterClientRequest } from '../../../../prel
 // Edited in place; the parent owns the request.
 const request = defineModel<ResterClientRequest>({ required: true })
 
+defineProps<{
+  // Lowercase header names the chosen user gets from the vault, which are not sent from the rows.
+  suppliedHeaders: string[]
+}>()
+
 const emit = defineEmits<{ collapse: [] }>()
 
 const section = ref<'body' | 'headers'>('body')
@@ -125,9 +130,15 @@ function formatJson(): void {
 
       <template v-else>
         <p class="hint">
-          The rester's own headers and the user's token are added when the request is sent.
+          The rester's own headers and the user's credentials are added when the request is sent.
         </p>
-        <PairRows v-model="request.headers" add-label="Header" name-placeholder="header" />
+        <PairRows
+          v-model="request.headers"
+          add-label="Header"
+          name-placeholder="header"
+          :skipped="suppliedHeaders"
+          skip-note="Not sent. The chosen user supplies this header."
+        />
       </template>
     </div>
   </section>

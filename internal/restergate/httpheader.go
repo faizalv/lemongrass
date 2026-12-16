@@ -33,11 +33,15 @@ func checkCallHeaders(rester vault.ResolvedRester, headers []vault.Header, ownAu
 		if err := vault.CheckHeader(h); err != nil {
 			return fmt.Errorf("restergate: %w", err)
 		}
+		if cause := vault.ProxyHeaderCause(h.Name); cause != "" {
+			return fmt.Errorf("restergate: the %q header %s, so remove it from the call", h.Name, cause)
+		}
+		// Past the proxy headers, what the rester reserves is its token header.
 		if reserved.ReservesHeader(h.Name) || (!ownAuth && isCredentialHeader(h.Name)) {
-			return fmt.Errorf("restergate: header %q is set by the proxy and cannot be set on a call", h.Name)
+			return fmt.Errorf("restergate: the vault adds the %q header itself from the chosen user's credentials, so remove it from the call", h.Name)
 		}
 		if rester.SetsHeader(h.Name) {
-			return fmt.Errorf("restergate: header %q is set by the rester and cannot be set on a call", h.Name)
+			return fmt.Errorf("restergate: the rester's own settings already send the %q header, so remove it from the call", h.Name)
 		}
 		key := http.CanonicalHeaderKey(h.Name)
 		if seen[key] {

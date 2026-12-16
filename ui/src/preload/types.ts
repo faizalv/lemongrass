@@ -443,6 +443,8 @@ export interface VaultResterUser {
   Tags: string[] | null
   Environments: string[] | null
   Overrides: Record<string, VaultUserOverride> | null
+  // Sends the username and password fields as basic auth on every API call instead of logging in.
+  BasicAuth: boolean
 }
 
 export interface VaultResterAPI {

@@ -55,6 +55,9 @@ func (r Rester) checkEnvironments() error {
 		if err := checkHeaderList(r.API.Headers, placement, "the api side"); err != nil {
 			return err
 		}
+		if err := r.checkBasicHeader(r.API.Headers, "the api side"); err != nil {
+			return err
+		}
 	}
 	seen := make(map[string]bool, len(r.Environments))
 	for _, e := range r.Environments {
@@ -77,6 +80,23 @@ func (r Rester) checkEnvironments() error {
 		}
 		if err := checkHeaderList(e.Headers, placement, fmt.Sprintf("environment %q", e.Name)); err != nil {
 			return err
+		}
+		if err := r.checkBasicHeader(e.Headers, fmt.Sprintf("environment %q", e.Name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkBasicHeader refuses a rester header that a basic auth user's credential would replace.
+func (r Rester) checkBasicHeader(headers []Header, what string) error {
+	if !slices.ContainsFunc(r.Users, func(u ResterUser) bool { return u.BasicAuth }) {
+		return nil
+	}
+	name := BasicPlacement().Name
+	for _, h := range headers {
+		if strings.EqualFold(h.Name, name) {
+			return fmt.Errorf("vault: %s: the %q header carries the basic auth users' username and password, so it cannot be set here", what, h.Name)
 		}
 	}
 	return nil
@@ -207,6 +227,9 @@ func (r Rester) checkUser(u ResterUser) error {
 	tokenUser := u.Token != ""
 	for _, o := range u.Overrides {
 		tokenUser = tokenUser || o.Token != ""
+	}
+	if tokenUser && u.BasicAuth {
+		return fmt.Errorf("vault: user %q uses basic auth, which sends its %s and %s fields, so it cannot also carry a token", u.Name, BasicUsernameField, BasicPasswordField)
 	}
 	if tokenUser && len(u.Environments) == 0 && len(u.Fields) > 0 {
 		return fmt.Errorf("vault: user %q has both a token and login fields, a user is one or the other", u.Name)

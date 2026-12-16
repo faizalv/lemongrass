@@ -147,11 +147,11 @@ func TestRefusedCallHeaders(t *testing.T) {
 		headers []vault.Header
 		want    string
 	}{
-		{"token header", []vault.Header{{Name: "x-api-key", Value: "mine"}}, `header "x-api-key" is set by the proxy`},
-		{"authorization", []vault.Header{{Name: "Authorization", Value: "Bearer mine"}}, `header "Authorization" is set by the proxy`},
-		{"cookie", []vault.Header{{Name: "cookie", Value: "a=b"}}, `header "cookie" is set by the proxy`},
-		{"content type", []vault.Header{{Name: "Content-Type", Value: "text/plain"}}, `header "Content-Type" is set by the proxy`},
-		{"domain header", []vault.Header{{Name: "ANTHROPIC-VERSION", Value: "2099-01-01"}}, `header "ANTHROPIC-VERSION" is set by the rester`},
+		{"token header", []vault.Header{{Name: "x-api-key", Value: "mine"}}, `the vault adds the "x-api-key" header itself from the chosen user's credentials, so remove it from the call`},
+		{"authorization", []vault.Header{{Name: "Authorization", Value: "Bearer mine"}}, `the vault adds the "Authorization" header itself from the chosen user's credentials`},
+		{"cookie", []vault.Header{{Name: "cookie", Value: "a=b"}}, `the vault adds the "cookie" header itself`},
+		{"content type", []vault.Header{{Name: "Content-Type", Value: "text/plain"}}, `the "Content-Type" header is set by the vault itself from the request body, so remove it from the call`},
+		{"domain header", []vault.Header{{Name: "ANTHROPIC-VERSION", Value: "2099-01-01"}}, `the rester's own settings already send the "ANTHROPIC-VERSION" header, so remove it from the call`},
 		{"repeated", []vault.Header{{Name: "X-A", Value: "1"}, {Name: "x-a", Value: "2"}}, `header "x-a" is given more than once`},
 		{"newline", []vault.Header{{Name: "X-A", Value: "1\r\nX-B: 2"}}, `header "X-A" has a value that is not a single line`},
 	}

@@ -66,6 +66,17 @@ type ResterAPI struct {
 	Headers []Header
 }
 
+// The user fields a basic auth user sends. A missing password is sent as empty.
+const (
+	BasicUsernameField = "username"
+	BasicPasswordField = "password"
+)
+
+// BasicPlacement is where a basic auth user's credential goes, whatever the rester's TokenPlacement is.
+func BasicPlacement() TokenPlacement {
+	return TokenPlacement{Kind: PlacementHeader, Name: "Authorization", Prefix: "Basic "}
+}
+
 // ResterWeb is the browser login every environment shares, as ordered steps.
 type ResterWeb struct {
 	Login []LoginStep
@@ -141,6 +152,10 @@ type ResterUser struct {
 	Tags         []string
 	Environments []string
 	Overrides    map[string]UserOverride
+	// BasicAuth makes a login user send its BasicUsernameField and BasicPasswordField as an HTTP
+	// basic Authorization header on every API call instead of logging in. It sits on the user and
+	// never on an override, so a user's kind is the same in every environment.
+	BasicAuth bool
 }
 
 // UserOverride replaces a user's credentials in one environment: Fields and FieldTypes key by

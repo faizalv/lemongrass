@@ -22,6 +22,7 @@ func (u ResterUser) Effective(env string) ResterUser {
 		Token:        u.Token,
 		Tags:         slices.Clone(u.Tags),
 		Environments: []string{env},
+		BasicAuth:    u.BasicAuth,
 	}
 	o, ok := u.Overrides[env]
 	if !ok {
@@ -42,7 +43,8 @@ func (u ResterUser) Effective(env string) ResterUser {
 }
 
 // CanUse reports whether user u, assigned to environment envName, can be used by a channel of
-// type typ. app needs an App side and a login user carrying every field a fill step names. api needs the environment's BaseURL, an API side, and a token or a login endpoint.
+// type typ. app needs an App side and a login user carrying every field a fill step names. api needs the environment's BaseURL, an API side, and a token or a login endpoint,
+// or for a basic auth user a username field.
 // web needs the environment's Origin, a web side, and a login user carrying every field a fill
 // step names, since a bring-your-own-token user has nothing to type into a login page.
 func (r Rester) CanUse(typ, envName string, u ResterUser) bool {
@@ -66,7 +68,14 @@ func (r Rester) CanUse(typ, envName string, u ResterUser) bool {
 		}
 		return true
 	case TypeAPI:
-		return env.BaseURL != "" && r.API != nil && (eff.IsBYOT() || r.API.LoginEndpoint != "")
+		if env.BaseURL == "" || r.API == nil {
+			return false
+		}
+		if eff.BasicAuth {
+			_, ok := eff.Fields[BasicUsernameField]
+			return ok
+		}
+		return eff.IsBYOT() || r.API.LoginEndpoint != ""
 	case TypeWeb:
 		if env.Origin == "" || r.Web == nil || eff.IsBYOT() {
 			return false

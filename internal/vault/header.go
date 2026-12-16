@@ -44,12 +44,26 @@ func isTokenRune(r rune) bool {
 }
 
 func reservesHeader(p TokenPlacement, name string) bool {
-	for _, h := range proxyHeaders {
-		if strings.EqualFold(h, name) {
-			return true
-		}
-	}
+	return ProxyHeaderCause(name) != "" || isTokenHeader(p, name)
+}
+
+func isTokenHeader(p TokenPlacement, name string) bool {
 	return p.Kind == PlacementHeader && strings.EqualFold(p.Name, name)
+}
+
+// ProxyHeaderCause says who sets proxy header name on every request, worded to follow the header's
+// name in an error, or "" when name is not a proxy header.
+func ProxyHeaderCause(name string) string {
+	for _, h := range proxyHeaders {
+		if !strings.EqualFold(h, name) {
+			continue
+		}
+		if strings.EqualFold(name, "Content-Type") {
+			return "is set by the vault itself from the request body"
+		}
+		return "is set by the HTTP connection itself"
+	}
+	return ""
 }
 
 // checkHeaderList refuses headers that are malformed, set by the proxy or repeated. what names the owner in the error.
@@ -59,8 +73,11 @@ func checkHeaderList(headers []Header, p TokenPlacement, what string) error {
 		if err := CheckHeader(h); err != nil {
 			return fmt.Errorf("vault: %s: %w", what, err)
 		}
-		if reservesHeader(p, h.Name) {
-			return fmt.Errorf("vault: %s: header %q is set by the proxy and cannot be set on a rester", what, h.Name)
+		if cause := ProxyHeaderCause(h.Name); cause != "" {
+			return fmt.Errorf("vault: %s: the %q header %s, so it cannot be set here", what, h.Name, cause)
+		}
+		if isTokenHeader(p, h.Name) {
+			return fmt.Errorf("vault: %s: the %q header carries each user's token, so it cannot be set here", what, h.Name)
 		}
 		key := http.CanonicalHeaderKey(h.Name)
 		if seen[key] {

@@ -9,6 +9,7 @@ import type {
   VaultRester,
   VaultResterUser
 } from '../../preload/types'
+import { CREDENTIAL_HEADERS } from './curlRequest.ts'
 
 // A user is a token user when it carries a token anywhere, mirroring vault.ResterUser.IsBYOT.
 function isTokenUser(user: VaultResterUser): boolean {
@@ -19,11 +20,37 @@ function isTokenUser(user: VaultResterUser): boolean {
 export function apiUsers(rester: VaultRester, environment: string): VaultResterUser[] {
   const env = rester.Environments.find((e) => e.Name === environment)
   if (!rester.API || !env?.BaseURL) return []
-  return rester.Users.filter(
-    (user) =>
-      (user.Environments ?? []).includes(environment) &&
-      (isTokenUser(user) || rester.API!.LoginEndpoint !== '')
-  )
+  return rester.Users.filter((user) => {
+    if (!(user.Environments ?? []).includes(environment)) return false
+    if (user.BasicAuth) return hasUsername(user, environment)
+    return isTokenUser(user) || rester.API!.LoginEndpoint !== ''
+  })
+}
+
+// A basic auth user needs a username field in the environment, its own or an override's.
+function hasUsername(user: VaultResterUser, environment: string): boolean {
+  const fields = { ...(user.Fields ?? {}), ...(user.Overrides?.[environment]?.Fields ?? {}) }
+  return 'username' in fields
+}
+
+// How a user signs in, as the client names it.
+export function userKind(user: VaultResterUser): 'Basic' | 'Token' | 'Login' {
+  if (user.BasicAuth) return 'Basic'
+  return isTokenUser(user) ? 'Token' : 'Login'
+}
+
+// The headers the vault sets on a call as userName and refuses from the call itself: the
+// credential headers, plus the rester's token header for a user that is not basic auth. Lowercase,
+// and empty with no user.
+export function userSuppliedHeaders(rester: VaultRester | undefined, userName: string): string[] {
+  if (!rester || !userName) return []
+  const user = rester.Users.find((u) => u.Name === userName)
+  const placement = rester.API?.TokenPlacement
+  const names = [...CREDENTIAL_HEADERS]
+  if (!user?.BasicAuth && placement?.Kind === 'header' && placement.Name) {
+    names.push(placement.Name.toLowerCase())
+  }
+  return names
 }
 
 // Requests saved before multipart and file bodies existed load without those fields.
@@ -37,7 +64,9 @@ export function withBodyDefaults(request: ResterClientRequest): ResterClientRequ
 // with no token so the request's own auth headers go out. A JSON body leaves the content type empty, so the
 // proxy sets application/json; a form body is urlencoded. A multipart or file body travels as its
 // parts or path, because only main can read the files.
-export function buildCall(request: ResterClientRequest): ResterClientCall {
+// supplied lists the headers the chosen user gets from the vault (userSuppliedHeaders); rows naming
+// them are kept in the request but left out of the call, which the vault would otherwise refuse.
+export function buildCall(request: ResterClientRequest, supplied: string[] = []): ResterClientCall {
   let body = ''
   let contentType = ''
   let multipart: ResterClientPart[] | undefined
@@ -72,6 +101,7 @@ export function buildCall(request: ResterClientRequest): ResterClientCall {
     ...(request.rester && !request.user ? { noUser: true } : {}),
     headers: request.headers
       .filter((header) => header.name.trim() !== '')
+      .filter((header) => !supplied.includes(header.name.trim().toLowerCase()))
       .map((header) => ({ name: header.name.trim(), value: header.value }))
   }
 }

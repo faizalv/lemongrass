@@ -20,7 +20,7 @@ import { describeError, noteVaultActivity, vaultSession } from '../../vaultSessi
 import { plainCopy } from '../connector/rester/resterDraft'
 import { dropResponseState } from '../../resterTreeState'
 import { looksLikeCurl, matchBaseURL, parseCurl, type BaseURLTarget } from '../../curlRequest'
-import { apiUsers, buildCall } from '../../resterClientCall'
+import { apiUsers, buildCall, userKind, userSuppliedHeaders } from '../../resterClientCall'
 import {
   clearHistory,
   deleteRun,
@@ -326,9 +326,23 @@ const userItems = computed(() => {
     ...apiUsers(rester, selected.value.environment).map((user) => ({
       id: user.Name,
       label: user.Tags?.length ? `${user.Name} (${user.Tags.join(', ')})` : user.Name,
-      search: user.Name
+      search: user.Name,
+      hint: userKind(user)
     }))
   ]
+})
+
+const suppliedHeaders = computed(() =>
+  selected.value
+    ? userSuppliedHeaders(resters.value[selected.value.rester], selected.value.user)
+    : []
+)
+
+// A basic auth user's credential is never cached, so there is no token to flush.
+const selectedIsBasic = computed(() => {
+  const request = selected.value
+  const rester = request ? resters.value[request.rester] : undefined
+  return !!rester?.Users.find((u) => u.Name === request?.user)?.BasicAuth
 })
 
 const resolvedURL = computed(() => {
@@ -578,7 +592,9 @@ async function send(download: boolean): Promise<void> {
   const runId = state.runId
   const at = new Date().toISOString()
   try {
-    const call = plainCopy(buildCall(request))
+    const call = plainCopy(
+      buildCall(request, userSuppliedHeaders(resters.value[request.rester], request.user))
+    )
     if (download) {
       const result = await window.api.resterClient.download(vaultSession.passphrase, call)
       state.download = result.kind === 'inline' ? null : result
@@ -728,7 +744,7 @@ function onUrlKeydown(event: KeyboardEvent): void {
             />
           </div>
           <AppButton
-            v-if="selected && !isPlain && selected.user"
+            v-if="selected && !isPlain && selected.user && !selectedIsBasic"
             title="Drop this user's cached token"
             @click="flush"
           >
@@ -786,6 +802,7 @@ function onUrlKeydown(event: KeyboardEvent): void {
           <RequestEditor
             v-show="collapsed !== 'request'"
             :model-value="selected"
+            :supplied-headers="suppliedHeaders"
             :style="{ flexGrow: collapsed ? 1 : split }"
             @collapse="collapsed = 'request'"
           />

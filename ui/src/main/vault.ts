@@ -139,6 +139,7 @@ export interface ResterUser {
   Tags: string[] | null
   Environments: string[] | null
   Overrides: Record<string, UserOverride> | null
+  BasicAuth: boolean
 }
 
 export interface ResterAPI {

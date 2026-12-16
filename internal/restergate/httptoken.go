@@ -4,6 +4,7 @@
 package restergate
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -182,4 +183,9 @@ func (g *Gate) refreshToken(owner tokenOwner, rester vault.ResolvedRester, userN
 		return "", false, err
 	}
 	return token, false, nil
+}
+
+// basicCredential is the base64 of username:password that follows "Basic " in the Authorization header.
+func basicCredential(user vault.ResterUser) string {
+	return base64.StdEncoding.EncodeToString([]byte(user.Fields[vault.BasicUsernameField] + ":" + user.Fields[vault.BasicPasswordField]))
 }

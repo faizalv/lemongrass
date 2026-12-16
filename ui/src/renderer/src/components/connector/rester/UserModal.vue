@@ -23,6 +23,7 @@ import {
   fieldsFromDrafts,
   plainCopy,
   tagList,
+  withBasicFields,
   type CommitRester,
   type FieldDraft
 } from './resterDraft'
@@ -45,11 +46,21 @@ interface OverrideDraft {
 }
 
 type TestStatus = 'idle' | 'testing' | 'ok' | 'error'
+type UserKind = 'login' | 'token' | 'basic'
+
+const kindOptions: { value: UserKind; label: string }[] = [
+  { value: 'login', label: 'Login fields' },
+  { value: 'token', label: 'Token' },
+  { value: 'basic', label: 'Basic auth' }
+]
 
 const original = props.user
 const name = ref(original?.Name ?? '')
 const tags = ref((original?.Tags ?? []).join(', '))
-const isByot = ref(original ? original.Token !== '' : false)
+const kind = ref<UserKind>(
+  original?.BasicAuth ? 'basic' : original && original.Token !== '' ? 'token' : 'login'
+)
+const isByot = computed(() => kind.value === 'token')
 const token = ref(original?.Token ?? '')
 const fields = ref<FieldDraft[]>(
   original
@@ -69,6 +80,10 @@ for (const env of props.rester.Environments) {
 
 const saving = ref(false)
 const saveError = ref('')
+
+watch(kind, (k) => {
+  if (k === 'basic') fields.value = withBasicFields(fields.value)
+})
 
 const otherNames = computed(() =>
   props.rester.Users.filter((u) => u.Name !== original?.Name).map((u) => u.Name)
@@ -115,7 +130,8 @@ function buildUser(): VaultResterUser {
     Environments: props.rester.Environments.map((e) => e.Name).filter((e) =>
       environments.value.includes(e)
     ),
-    Overrides: Object.keys(userOverrides).length > 0 ? userOverrides : null
+    Overrides: Object.keys(userOverrides).length > 0 ? userOverrides : null,
+    BasicAuth: kind.value === 'basic'
   }
 }
 
@@ -141,7 +157,7 @@ const showResponse = ref(false)
 
 // A result belongs to the credentials it tested, so editing them clears it and a failed test stops blocking Save.
 watch(
-  [fields, token, isByot, () => Object.values(overrides).map((o) => [o.token, o.fields])],
+  [fields, token, kind, () => Object.values(overrides).map((o) => [o.token, o.fields])],
   () => {
     if (testStatus.value === 'testing') return
     testStatus.value = 'idle'
@@ -267,11 +283,15 @@ async function removeUser(): Promise<void> {
       </div>
 
       <div class="field-block">
-        <AppCheckbox :checked="isByot" @click="isByot = !isByot">Bring your own token</AppCheckbox>
+        <span id="user-kind" class="field-label">Signs in with</span>
+        <AppSegmented v-model="kind" :options="kindOptions" aria-labelledby="user-kind" />
         <AppInput v-if="isByot" v-model="token" type="text" placeholder="Paste the token" />
         <template v-else>
-          <span class="field-label">Login fields</span>
-          <p class="hint">Sent in the API login body and typed by the web login steps.</p>
+          <p v-if="kind === 'basic'" class="hint">
+            The username and password fields go out as basic auth on every API call. No login call
+            runs. The web login steps can type any field.
+          </p>
+          <p v-else class="hint">Sent in the API login body and typed by the web login steps.</p>
           <FieldRows v-model="fields" add-label="+ Field" />
         </template>
       </div>
@@ -279,6 +299,9 @@ async function removeUser(): Promise<void> {
       <div class="field-block">
         <span id="user-test-env" class="field-label">Test login</span>
         <p v-if="!rester.API" class="hint">The API side is off, so there is no login to test.</p>
+        <p v-else-if="kind === 'basic'" class="hint">
+          Basic auth has no login call. The username and password are checked on the first call.
+        </p>
         <p v-else-if="testEnvironments.length === 0" class="hint">
           Assign an environment with an API base URL to test the login.
         </p>

@@ -130,8 +130,8 @@ async function turnOff(): Promise<void> {
     <template #info
       >Lets models call this system's HTTP API as a user. Set the login endpoint and where the token
       comes back in the response, and how it is sent. Users who bring their own token, such as an
-      API key, need no login endpoint. Each environment needs a base URL. Used by API channels and
-      the Rester Client.</template
+      API key, and basic auth users need no login endpoint. Each environment needs a base URL. Used
+      by API channels and the Rester Client.</template
     >
     <AuthFacts :facts="apiFacts(rester.API!)" />
     <template #editor>
@@ -144,7 +144,7 @@ async function turnOff(): Promise<void> {
             id="api-login-endpoint"
             v-model="loginEndpoint"
             type="text"
-            placeholder="/auth/login (leave blank if every user brings a token)"
+            placeholder="/auth/login (blank if no user logs in here)"
           />
         </div>
 

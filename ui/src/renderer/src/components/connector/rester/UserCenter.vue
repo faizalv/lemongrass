@@ -87,7 +87,9 @@ async function toggleAssignment(user: VaultResterUser, env: string): Promise<voi
           <span class="capsule-row">
             <span v-for="tag in user.Tags ?? []" :key="tag" class="value-capsule">{{ tag }}</span>
           </span>
-          <span class="user-summary-kind">{{ user.Token !== '' ? 'Token' : 'Login' }}</span>
+          <span class="user-summary-kind">{{
+            user.BasicAuth ? 'Basic' : user.Token !== '' ? 'Token' : 'Login'
+          }}</span>
         </button>
         <div class="env-checks">
           <span v-if="(user.Environments ?? []).length === 0" class="status-capsule status-expired">

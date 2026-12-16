@@ -76,6 +76,16 @@ export function fieldsFromDrafts(drafts: FieldDraft[]): {
   return { Fields: fields, FieldTypes: Object.keys(types).length > 0 ? types : null }
 }
 
+// A basic auth user sends its username and password fields, so switching to it puts those rows
+// first and keeps every other row that holds something.
+export function withBasicFields(drafts: FieldDraft[]): FieldDraft[] {
+  const kept = drafts.filter((f) => f.key.trim() !== '' || f.value !== '')
+  const missing = ['username', 'password']
+    .filter((key) => !kept.some((f) => f.key.trim() === key))
+    .map((key): FieldDraft => ({ key, value: '', type: 'text' }))
+  return [...missing, ...kept]
+}
+
 export function tagList(text: string): string[] {
   return text
     .split(',')
@@ -95,7 +105,8 @@ export function effectiveUser(user: VaultResterUser, environment: string): Vault
     Token: override?.Token ? override.Token : user.Token,
     Tags: user.Tags,
     Environments: null,
-    Overrides: null
+    Overrides: null,
+    BasicAuth: user.BasicAuth
   }
 }
 

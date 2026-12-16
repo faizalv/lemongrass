@@ -23,7 +23,7 @@ export interface ParsedCurl {
 }
 
 // The rester user supplies auth, so a pasted credential is never kept in a saved request.
-const CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization', 'cookie']
+export const CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization', 'cookie']
 
 // The proxy sets these itself and refuses them as call headers.
 const PROXY_HEADERS = ['host', 'content-length', 'transfer-encoding', 'connection']
