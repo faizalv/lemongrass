@@ -7,7 +7,7 @@ BINARIES := lgrass lgrassd lgrassconf
 # lgrassroot is the Linux root helper run through pkexec, so only the Linux packages carry it.
 LINUX_BINARIES := $(BINARIES) lgrassroot
 
-.PHONY: build-linux build-rpm build-mac build-windows dist dist-linux dist-darwin dist-windows dev install verify clean license license-check
+.PHONY: build-linux build-rpm build-mac build-windows dist dist-linux dist-darwin dist-windows dev install verify clean license license-check docs-sync docs-demos
 
 dist: dist-linux dist-darwin dist-windows
 
@@ -88,6 +88,12 @@ license:
 
 license-check:
 	./scripts/license-headers.sh --check
+
+docs-sync:
+	node docs/scripts/sync-readme.mjs
+
+docs-demos:
+	cd ui && node demo/run-all.mjs
 
 clean:
 	rm -rf $(DIST) ui/out ui/dist

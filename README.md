@@ -2,27 +2,31 @@
 
 Lemongrass runs coding agents in real terminals and gives them what a raw terminal does not: credentials they can use but never see, teammates they can message, a safety guard that holds with permission prompts off, and project rules that arrive at the start of every session.
 
-It is an Electron app plus `lgrass`, a Go CLI that the agents call themselves. Claude Code and Codex are supported, and a pane can also open Cursor Agent or a plain shell. Lemongrass is licensed under the Mozilla Public License 2.0, see [LICENSE](LICENSE). Copyright belongs to The Lemongrass Authors, see [AUTHORS](AUTHORS).
+It is an Electron app plus `lgrass`, a Go CLI that the agents call themselves. Claude Code, Codex and Antigravity are supported, and a pane can also open a plain shell. Lemongrass is licensed under the Mozilla Public License 2.0, see [LICENSE](LICENSE). Copyright belongs to The Lemongrass Authors, see [AUTHORS](AUTHORS).
 
-![The Lemongrass app with an SSH terminal and its file browser, biblio editors, the Git panel, an agent tab and the Rester client](docs/images/overall-view-4-web.webp)
+![The Lemongrass app with a live biblio PRD, Claude Code terminal, Git panel, SSH terminal with remote file browser, and Rester client](docs/images/overview.webp)
 
 ## What it does
 
-Each line links to its full description on [lemongrass.sankasten.com](https://lemongrass.sankasten.com).
+Each line links to its hands-on guide on [lemongrass.sankasten.com](https://lemongrass.sankasten.com).
 
-- **[Agents use your databases and APIs without holding the credential.](https://lemongrass.sankasten.com/features/connectors)** `lgrass db` and `lgrass rester` send queries, HTTP calls, browser sessions and Android app logins through a vault daemon, the only process that decrypts anything. The agent holds a short channel id that grants certain tables or methods and expires.
-- **[Agents work as a team, across vendors.](https://lemongrass.sankasten.com/features/workgroups)** A leader declares a workgroup of Claude Code and Codex thinkers. The human approves what starts, each thinker posts its plan before it changes anything, and members talk to each other directly in a shared thread.
-- **[Bypass mode with a guard that stays on.](https://lemongrass.sankasten.com/features/guard)** Claude Code tabs run without permission prompts, and a hook judges every call against a catalog of deny, ask and allow rules drawn at the project's edge. The rules are switchable per project behind the vault passphrase.
-- **[Agents ask you instead of stalling.](https://lemongrass.sankasten.com/features/ask)** `lgrass ask` asks the human for a database channel, an HTTP channel or a command run in one dialog, and the answer goes back to the agent.
-- **[A notification center.](https://lemongrass.sankasten.com/features/notifications)** A bell in the header bar lists decisions waiting for the human, past answers, agent events and app events.
-- **[Every agent starts with an orientation.](https://lemongrass.sankasten.com/features/orientation)** Every Claude, Codex and Antigravity tab starts with an orientation and the project's laws, following the [bibliothek](https://github.com/faizalv/bibliothek) convention. Every change under `biblio/` is kept in a private history for 90 days.
-- **[Run several Claude accounts.](https://lemongrass.sankasten.com/features/accounts)** Each Claude tab and workgroup thinker picks the account it runs on.
-- **[Share books and tasks with someone else's agent.](https://lemongrass.sankasten.com/features/node)** The Node screen serves the books, tasks, laws and handovers you pick to other people's agents over MCP, read only, through a tunnel that closes on its own.
-- **[Real terminals, controlled by structured events.](https://lemongrass.sankasten.com/features/terminals)** Panes are `xterm.js` over `node-pty`, and control decisions come from each agent's hook events, never from parsing terminal text.
+<!-- guides:start -->
+- **[End-to-end onboarding from fresh install to first commit.](https://lemongrass.sankasten.com/guides/first-five-minutes)** Add and trust a repo, initialize biblio, let a recon tab spawn project books live, hand a task to a fresh tab with instant context, review evidence, and commit.
+- **[Structured project memory with biblio and lgrass how.](https://lemongrass.sankasten.com/guides/working-with-biblio)** Browse architecture books in Table of Content, track paused work on the Whiteboard, enforce standing laws, manage live PRDs, and report bugs straight to an agent.
+- **[Encrypted credential Vault with scoped channels.](https://lemongrass.sankasten.com/guides/vault)** Keep database passwords, API logins, and approval history encrypted in lgrassd, unlock on demand, inspect active channels, and lock back down in one click.
+- **[Scoped database access with zero credentials in agent context.](https://lemongrass.sankasten.com/guides/database-channels)** Save database credentials behind optional SSH tunnels, open table- and operation-scoped channels manually or via lgrass ask db, and rotate or remove access anytime.
+- **[Authenticated API and browser channels plus built-in Rester Client.](https://lemongrass.sankasten.com/guides/rester-and-http)** Define backend login flows and named users once in Vault, issue method- and path-scoped HTTP channels, and test endpoints directly in Rester Client.
+- **[Clear attention signals and Notification Center.](https://lemongrass.sankasten.com/guides/attention-signals)** Tell blocking decisions apart from routine agent updates at a glance with the header sweep, pulsing bell, and Notification Center.
+- **[Bypass mode backed by Danger Guard and command asks.](https://lemongrass.sankasten.com/guides/danger-guard)** Agents run without tedious permission prompts while a deterministic hook blocks destructive calls at the project's edge and routes ask-mode commands to your card terminal.
+- **[Multi-vendor Workgroups with human approval and shared threads.](https://lemongrass.sankasten.com/guides/workgroups)** Put Claude Code, Codex and Antigravity agents in one team, approve their exact prompts and accounts before spawn, and watch thinkers coordinate in a shared thread.
+- **[Agent-aware Git panel and model-assisted conflict resolver.](https://lemongrass.sankasten.com/guides/git-and-conflicts)** Hand merge or rebase conflicts to an agent tab with block-by-block Decisions review, or settle conflicts manually in the three-pane resolver, review diffs, and commit cleanly.
+- **[Linked sibling projects with shared workspace and preserved prompt cache.](https://lemongrass.sankasten.com/guides/sibling-projects)** Link related repositories under one anchor project so agents switch working repos with `lgrass project switch` without dropping tabs or busting prompt cache.
+- **[Built-in SSH terminal, remote file editor and Mailbox.](https://lemongrass.sankasten.com/guides/daily-tools)** Open managed SSH terminals with a side-by-side remote file explorer and editor, and review or send `biblio/mailbox/` letters and handovers from one workspace.
+<!-- guides:end -->
 
 ## Status
 
-Linux is the primary platform. macOS (arm64 and x64) and Windows x64 are released, but the apps are not notarized or code signed. The guard is verified on Claude Code only, and Codex tabs run under Codex's own sandbox, which keeps them from `lgrass ask` and channels. What is planned next is on the [roadmap](https://lemongrass.sankasten.com/roadmap).
+Linux is the primary platform. macOS (arm64 and x64) and Windows x64 are released, but the apps are not notarized or code signed. Claude Code, Codex and Antigravity tabs all receive orientation, hooks, `lgrass ask`, and Vault channels. What is planned next is on the [roadmap](https://lemongrass.sankasten.com/roadmap).
 
 ## Install
 
