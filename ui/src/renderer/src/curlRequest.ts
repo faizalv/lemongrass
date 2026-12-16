@@ -360,12 +360,19 @@ function textPart(name: string, value: string): ResterClientPart {
   return { name, kind: 'text', value, path: '', size: 0, contentType: '' }
 }
 
-// curl writes a file field as path;type=mime;filename=name. The path ends at the first such
-// parameter, and only the type is kept, since the part's file name is always the path's base name.
+// curl writes a file field as path;type=mime;filename=name, with a path holding ';' or ',' in
+// double quotes. The path ends at the first such parameter, and only the type is kept, since the
+// part's file name is always the path's base name.
 function filePart(name: string, spec: string): ResterClientPart {
-  const marker = /;(type|filename|headers|encoder)=/.exec(spec)
-  const path = marker ? spec.slice(0, marker.index) : spec
-  const type = /;type=([^;]*)/.exec(spec)?.[1] ?? ''
+  const quoted = /^"((?:[^"\\]|\\.)*)"/.exec(spec)
+  const rest = quoted ? spec.slice(quoted[0].length) : spec
+  const marker = /;(type|filename|headers|encoder)=/.exec(rest)
+  const path = quoted
+    ? quoted[1].replace(/\\(.)/g, '$1')
+    : marker
+      ? spec.slice(0, marker.index)
+      : spec
+  const type = /;type=([^;]*)/.exec(rest)?.[1] ?? ''
   return { name, kind: 'file', value: '', path, size: 0, contentType: type }
 }
 

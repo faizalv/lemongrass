@@ -2,7 +2,8 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import type { EditorState } from '@codemirror/state'
 import {
   AppButton,
   AppEmptyState,
@@ -10,9 +11,9 @@ import {
   AppIconButton,
   AppInput,
   AppSegmented,
-  AppSwitcher,
-  AppTextarea
+  AppSwitcher
 } from '@sankasten/ui'
+import CodeEditor from '../CodeEditor.vue'
 import PairRows from './PairRows.vue'
 import MultipartRows from './MultipartRows.vue'
 import FilePick from './FilePick.vue'
@@ -44,6 +45,25 @@ const bodyKinds: { id: ResterClientBodyKind; label: string }[] = [
   { id: 'multipart', label: 'Multipart' },
   { id: 'file', label: 'File' }
 ]
+
+// The JSON editor reloads only for text it did not type itself, such as Format, a curl paste, a
+// history run or another request, so typing keeps its undo history and cursor.
+const jsonRevision = ref(0)
+let typedJson: string | null = null
+
+function onJsonChange(state: EditorState): void {
+  typedJson = state.doc.toString()
+  if (typedJson === request.value.json) return
+  request.value.json = typedJson
+  formatError.value = ''
+}
+
+watch(
+  () => [request.value.id, request.value.json] as const,
+  ([id, json], [oldId]) => {
+    if (id !== oldId || json !== typedJson) jsonRevision.value++
+  }
+)
 
 function formatJson(): void {
   formatError.value = ''
@@ -95,16 +115,14 @@ function formatJson(): void {
           title="This request sends no body."
         />
         <template v-else-if="request.bodyKind === 'json'">
-          <AppTextarea
-            v-model="request.json"
-            class="json-input"
-            size="sm"
-            resize="none"
-            mono
-            spellcheck="false"
-            placeholder="{ }"
-            @input="formatError = ''"
-          />
+          <div class="json-input">
+            <CodeEditor
+              :content="request.json"
+              path="body.json"
+              :revision="jsonRevision"
+              @change="onJsonChange"
+            />
+          </div>
           <p v-if="formatError" class="error-text sk-selectable">{{ formatError }}</p>
         </template>
         <MultipartRows v-else-if="request.bodyKind === 'multipart'" v-model="request.multipart" />
@@ -159,6 +177,9 @@ function formatJson(): void {
 .json-input {
   flex: 1;
   min-height: 220px;
-  tab-size: 2;
+  display: flex;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
 </style>

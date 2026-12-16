@@ -9,6 +9,7 @@ import {
   AppIcon,
   AppIconButton,
   AppInput,
+  AppSplitButton,
   AppSwitcher
 } from '@sankasten/ui'
 import '../../resterClient.css'
@@ -16,10 +17,12 @@ import VaultUnlockInline from '../VaultUnlockInline.vue'
 import RequestList from './RequestList.vue'
 import RequestEditor from './RequestEditor.vue'
 import ResponsePanel from './ResponsePanel.vue'
+import CurlExportModal from './CurlExportModal.vue'
 import { describeError, noteVaultActivity, vaultSession } from '../../vaultSession'
 import { plainCopy } from '../connector/rester/resterDraft'
 import { dropResponseState } from '../../resterTreeState'
 import { looksLikeCurl, matchBaseURL, parseCurl, type BaseURLTarget } from '../../curlRequest'
+import { toCurl } from '../../curlExport'
 import { apiUsers, buildCall, userKind, userSuppliedHeaders } from '../../resterClientCall'
 import {
   clearHistory,
@@ -354,6 +357,67 @@ const resolvedURL = computed(() => {
 const canSend = computed(
   () => !!selected.value && !!selected.value.url.trim() && !outcome.value?.sending
 )
+
+const SEND_ITEMS = [{ key: 'download', label: 'Send and download' }]
+
+// The Export curl modal. A request under a rester asks the vault for the live credential, which
+// may log in first, so the modal opens at once and fills when the answer arrives.
+const curlExport = reactive({
+  open: false,
+  loading: false,
+  title: '',
+  command: '',
+  error: '',
+  warning: ''
+})
+let exportSeq = 0
+
+async function exportCurl(): Promise<void> {
+  const request = selected.value
+  if (!request?.url.trim()) return
+  const seq = ++exportSeq
+  Object.assign(curlExport, {
+    open: true,
+    loading: !!request.rester,
+    title: request.name,
+    command: '',
+    error: '',
+    warning: ''
+  })
+  try {
+    const call = buildCall(
+      request,
+      userSuppliedHeaders(resters.value[request.rester], request.user)
+    )
+    const url = resolvedURL.value || request.url.trim()
+    const auth = request.rester
+      ? await window.api.resterClient.auth(
+          vaultSession.passphrase,
+          request.rester,
+          request.environment,
+          request.user,
+          !request.user
+        )
+      : null
+    if (seq !== exportSeq) return
+    curlExport.command = toCurl(call, url, auth)
+    curlExport.warning =
+      request.rester && request.user
+        ? `This command carries ${request.user}'s live credential. Anyone who runs it calls the API as that user.`
+        : auth && (auth.headers.length > 0 || auth.query.length > 0)
+          ? "This command carries the rester's own headers from the vault, which may hold a secret."
+          : ''
+  } catch (err) {
+    if (seq === exportSeq) curlExport.error = describeError(err)
+  } finally {
+    if (seq === exportSeq) curlExport.loading = false
+  }
+}
+
+function closeCurlExport(): void {
+  exportSeq++
+  curlExport.open = false
+}
 
 // Loads can overlap when resters change in quick succession; only the newest one is applied.
 let restersLoad = 0
@@ -786,8 +850,18 @@ function onUrlKeydown(event: KeyboardEvent): void {
             @paste="onUrlPaste"
             @keydown="onUrlKeydown"
           />
-          <AppButton variant="primary" :disabled="!canSend" @click="send(false)">Send</AppButton>
-          <AppButton :disabled="!canSend" @click="send(true)">Send and download</AppButton>
+          <AppSplitButton
+            variant="primary"
+            :disabled="!canSend"
+            :items="SEND_ITEMS"
+            menu-label="Other ways to send"
+            title="Send. Shift+Enter in the URL box sends and downloads."
+            @click="send(false)"
+            @select="send(true)"
+          >
+            Send
+          </AppSplitButton>
+          <AppButton :disabled="!selected.url.trim()" @click="exportCurl">Export curl</AppButton>
         </div>
         <p v-if="resolvedURL" class="hint resolved sk-selectable">{{ resolvedURL }}</p>
         <p v-if="outcome?.notice" class="hint notice sk-selectable">{{ outcome.notice }}</p>
@@ -842,5 +916,14 @@ function onUrlKeydown(event: KeyboardEvent): void {
         </div>
       </section>
     </div>
+    <CurlExportModal
+      v-if="curlExport.open"
+      :title="curlExport.title"
+      :command="curlExport.command"
+      :loading="curlExport.loading"
+      :error="curlExport.error"
+      :warning="curlExport.warning"
+      @close="closeCurlExport"
+    />
   </div>
 </template>

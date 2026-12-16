@@ -62,6 +62,7 @@ const (
 	opHumanRequest  = "human_request"
 	opHumanDownload = "human_download"
 	opHumanFlush    = "human_flush"
+	opHumanAuth     = "human_auth"
 )
 
 var connDeadline = 10 * time.Second
@@ -302,6 +303,13 @@ type humanRequestPayload struct {
 	Call       restergate.HumanCall `json:"call"`
 }
 
+// humanAuthPayload asks for the live credential of a rester user, for a request the human exports
+// as a curl command. Like humanRequestPayload it carries the root secret and is admin-gated.
+type humanAuthPayload struct {
+	RootSecret string                      `json:"root_secret"`
+	Auth       restergate.HumanAuthRequest `json:"auth"`
+}
+
 type humanFlushPayload struct {
 	Rester      string `json:"rester"`
 	Environment string `json:"environment"`
@@ -357,7 +365,7 @@ func handleConn(svc *Backend, adminLimiter *vault.FailureLimiter, conn net.Conn)
 			return
 		}
 	}
-	if req.Op == opRequestHTTP || req.Op == opRequestHTTPDownload || req.Op == opHumanRequest || req.Op == opHumanDownload {
+	if req.Op == opRequestHTTP || req.Op == opRequestHTTPDownload || req.Op == opHumanRequest || req.Op == opHumanDownload || req.Op == opHumanAuth {
 		conn.SetDeadline(time.Now().Add(restergate.RequestTimeout))
 	}
 	if req.Op == opAppLogin {
@@ -768,6 +776,16 @@ func dispatch(svc *Backend, adminLimiter *vault.FailureLimiter, req request) res
 		return adminOp(adminLimiter, func() (response, error) {
 			result, err := svc.HTTP.HumanRequest(p.RootSecret, p.Call)
 			return payloadResponse(result), err
+		})
+
+	case opHumanAuth:
+		var p humanAuthPayload
+		if err := json.Unmarshal(req.Payload, &p); err != nil {
+			return errResponse(err)
+		}
+		return adminOp(adminLimiter, func() (response, error) {
+			auth, err := svc.HTTP.HumanAuth(p.RootSecret, p.Auth)
+			return payloadResponse(auth), err
 		})
 
 	case opHumanFlush:

@@ -1053,6 +1053,13 @@ export interface ResterClientCall {
   noUser?: boolean
 }
 
+// What the vault adds to a call as a user, the live credential included, for writing a request out
+// as a command that runs without the vault. query holds a credential the rester places in the URL.
+export interface ResterClientAuth {
+  headers: ResterClientPair[]
+  query: ResterClientPair[]
+}
+
 export interface ResterClientResult {
   status: number
   headers: Record<string, string[]>

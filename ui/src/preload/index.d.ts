@@ -120,6 +120,7 @@ import type {
   ResterClientPickedFile,
   ResterClientDownload,
   ResterClientRequest,
+  ResterClientAuth,
   ResterClientResult,
   ResterClientRun,
   ResterClientRunSummary,
@@ -474,6 +475,13 @@ interface Api {
     request: (passphrase: string, call: ResterClientCall) => Promise<ResterClientResult>
     download: (passphrase: string, call: ResterClientCall) => Promise<ResterClientDownload>
     flush: (rester: string, environment: string, user: string) => Promise<number>
+    auth: (
+      passphrase: string,
+      rester: string,
+      environment: string,
+      user: string,
+      noUser: boolean
+    ) => Promise<ResterClientAuth>
     load: () => Promise<ResterClientRequest[]>
     save: (requests: ResterClientRequest[]) => Promise<void>
     history: (requestId: string) => Promise<ResterClientRunSummary[]>

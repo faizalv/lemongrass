@@ -8,8 +8,10 @@ import { stat } from 'fs/promises'
 import { homedir } from 'os'
 import { join } from 'path'
 import type {
+  ResterClientAuth,
   ResterClientCall,
   ResterClientDownload,
+  ResterClientPair,
   ResterClientPickedFile,
   ResterClientRequest,
   ResterClientResult,
@@ -137,6 +139,30 @@ async function humanFlush(rester: string, environment: string, user: string): Pr
     user
   })
   return flushed
+}
+
+interface WireHeader {
+  Name: string
+  Value: string
+}
+
+function fromWireHeaders(headers: WireHeader[] | null | undefined): ResterClientPair[] {
+  return (headers ?? []).map((header) => ({ name: header.Name, value: header.Value }))
+}
+
+// The live credential a call as the user would carry, logging in when no token is cached.
+async function humanAuth(
+  passphrase: string,
+  rester: string,
+  environment: string,
+  user: string,
+  noUser: boolean
+): Promise<ResterClientAuth> {
+  const auth = await vaultCall<{ headers?: WireHeader[]; query?: WireHeader[] }>('human_auth', {
+    root_secret: passphrase,
+    auth: { rester, environment, user, no_user: noUser }
+  })
+  return { headers: fromWireHeaders(auth.headers), query: fromWireHeaders(auth.query) }
 }
 
 // The save dialog of a download, opening in Downloads with the server's file name.
@@ -297,6 +323,17 @@ export function registerResterClientHandlers(): void {
     'resterClient:flush',
     (_event, rester: string, environment: string, user: string) =>
       humanFlush(rester, environment, user)
+  )
+  ipcMain.handle(
+    'resterClient:auth',
+    (
+      _event,
+      passphrase: string,
+      rester: string,
+      environment: string,
+      user: string,
+      noUser: boolean
+    ) => humanAuth(passphrase, rester, environment, user, noUser)
   )
   ipcMain.handle('resterClient:load', () => loadRequests(STORE_DIR, LEGACY_STORE_FILE))
   ipcMain.handle('resterClient:save', (_event, requests: ResterClientRequest[]) =>

@@ -121,6 +121,7 @@ import type {
   ResterClientPickedFile,
   ResterClientDownload,
   ResterClientRequest,
+  ResterClientAuth,
   ResterClientResult,
   ResterClientRun,
   ResterClientRunSummary,
@@ -538,6 +539,14 @@ const resterClient = {
     ipcRenderer.invoke('resterClient:download', passphrase, call),
   flush: (rester: string, environment: string, user: string): Promise<number> =>
     ipcRenderer.invoke('resterClient:flush', rester, environment, user),
+  auth: (
+    passphrase: string,
+    rester: string,
+    environment: string,
+    user: string,
+    noUser: boolean
+  ): Promise<ResterClientAuth> =>
+    ipcRenderer.invoke('resterClient:auth', passphrase, rester, environment, user, noUser),
   load: (): Promise<ResterClientRequest[]> => ipcRenderer.invoke('resterClient:load'),
   save: (requests: ResterClientRequest[]): Promise<void> =>
     ipcRenderer.invoke('resterClient:save', requests),

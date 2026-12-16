@@ -8,35 +8,18 @@
 import { randomBytes } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, extname, isAbsolute, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import type { ResterClientCall, ResterClientFileBody, ResterClientPart } from '../preload/types'
+import { fileTypeFor } from '../preload/resterFileTypes.ts'
+
+export { fileTypeFor }
 
 // restergate.MaxRequestBodyBytes; the vault enforces it again as the authority.
 export const MAX_REQUEST_BODY_BYTES = 25 * 1024 * 1024
 
-const OCTET_STREAM = 'application/octet-stream'
-
-// The CLI's table, since a part type must not depend on which side built the body.
-const EXTENSION_TYPES: Record<string, string> = {
-  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  '.xls': 'application/vnd.ms-excel',
-  '.csv': 'text/csv',
-  '.json': 'application/json',
-  '.pdf': 'application/pdf',
-  '.zip': 'application/zip',
-  '.txt': 'text/plain',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg'
-}
-
 export interface BuiltBody {
   body: Buffer
   contentType: string
-}
-
-export function fileTypeFor(path: string): string {
-  return EXTENSION_TYPES[extname(path).toLowerCase()] ?? OCTET_STREAM
 }
 
 // The shape restergate.CheckContentType accepts. A type is written into the body's part headers,

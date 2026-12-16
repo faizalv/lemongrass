@@ -145,7 +145,8 @@ func TestWindowsCommandNames(t *testing.T) {
 		"PowerShell.exe -EncodedCommand AAAA":                   "powershell-construct",
 		"Remove-Item -Recurse -Force x":                         "",
 		"Stop-Computer":                                         "power",
-		"DiskPart":                                              "disk-tool",
+		"PowerShell.exe -NoProfile -Command Get-Clipboard":      "clipboard-read",
+		"DiskPart": "disk-tool",
 	}
 	for command, want := range cases {
 		in := Input{Tool: "Bash", Command: command, Cwd: t.TempDir(), Home: t.TempDir()}

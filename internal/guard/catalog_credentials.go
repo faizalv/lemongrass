@@ -28,6 +28,7 @@ var credentialRules = []rule{
 		{Tools: []string{"gpg", "gpg2"}, Flags: []string{"--export-secret-keys", "--export-secret-subkeys", "-d", "--decrypt"}},
 		{Match: psCmdletForm(psProviderForm(false, psProviderCertificate))},
 	}},
+	clipboardReadRule,
 	{ID: "registry-login", Category: catCredentials, Description: "logging in to a registry, cloud or forge, or storing a token", Mode: ModeDeny, Forms: []form{
 		{Tools: append(append([]string{"buildah", "skopeo", "oras", "crane", "regctl"}, containerEngines...), composeTools...), Subs: []string{"login", "logout", "auth login", "registry login"}},
 		{Tools: []string{"helm"}, Subs: []string{"registry login", "repo add"}, Flags: []string{"--password", "--password-stdin", "--username", "-u", "--pass-credentials"}},

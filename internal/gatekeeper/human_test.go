@@ -46,6 +46,22 @@ func TestHumanRequestOverIPCIgnoresChannelScope(t *testing.T) {
 	}
 }
 
+func TestHumanAuthOverIPC(t *testing.T) {
+	c, _ := startDownloadStack(t, func(w http.ResponseWriter, r *http.Request) {})
+
+	request := restergate.HumanAuthRequest{Rester: "d", Environment: vault.DefaultEnvironment, User: "alice"}
+	var auth restergate.HumanAuth
+	if err := c.call(opHumanAuth, humanAuthPayload{RootSecret: "root-secret", Auth: request}, &auth); err != nil {
+		t.Fatalf("human_auth: %v", err)
+	}
+	if n := len(auth.Headers); n == 0 || auth.Headers[n-1] != (vault.Header{Name: "Authorization", Value: "Bearer tok"}) {
+		t.Errorf("headers = %+v, want the bearer token last", auth.Headers)
+	}
+	if err := c.call(opHumanAuth, humanAuthPayload{RootSecret: "wrong", Auth: request}, &auth); err == nil {
+		t.Error("human_auth with a wrong passphrase succeeded")
+	}
+}
+
 func TestHumanDownloadOverIPCStreams(t *testing.T) {
 	want := patternBytes(3 << 20)
 	c, _ := startDownloadStack(t, func(w http.ResponseWriter, r *http.Request) {
