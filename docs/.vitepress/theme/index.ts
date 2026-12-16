@@ -12,6 +12,8 @@ import '@fontsource-variable/jetbrains-mono/wght-italic.css'
 import './custom.css'
 import HomePage from './components/HomePage.vue'
 import DemoClip from './components/DemoClip.vue'
+import Mermaid from './components/Mermaid.vue'
+import ArchMachinery from './components/ArchMachinery.vue'
 
 // Keeps Sankasten's data-theme in step with VitePress's toggle after load; the head script in config.ts covers
 // the first paint.
@@ -33,5 +35,7 @@ export default {
   enhanceApp({ app }) {
     app.component('HomePage', HomePage)
     app.component('DemoClip', DemoClip)
+    app.component('Mermaid', Mermaid)
+    app.component('ArchMachinery', ArchMachinery)
   }
 }

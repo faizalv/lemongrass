@@ -55,3 +55,5 @@ Lemongrass Vault is the security boundary between your credentials and your codi
 - **Manual lock:** Click **Lock** at the bottom of the Vault navigation rail at any time to clear the in-memory session immediately.
 - **Auto-lock:** Configure the inactivity timeout in **Settings > Vault**. Active channels keep working until their own TTL expires or you remove them, while creating new channels or revealing secrets requires unlocking again.
 - **Zero credentials in agent context:** Even while Vault is unlocked, agents only ever hold opaque 6-character channel IDs (such as `ch_8k2p`), never raw passwords or tokens.
+
+To see how a request crosses from the agent to your database without the credential leaving the vault, read [Where credentials live](/guides/architecture#where-credentials-live).

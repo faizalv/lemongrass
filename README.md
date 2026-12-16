@@ -12,6 +12,7 @@ Each line links to its hands-on guide on [lemongrass.sankasten.com](https://lemo
 
 <!-- guides:start -->
 - **[End-to-end onboarding from fresh install to first commit.](https://lemongrass.sankasten.com/guides/first-five-minutes)** Add and trust a repo, initialize biblio, let a recon tab spawn project books live, hand a task to a fresh tab with instant context, review evidence, and commit.
+- **[How Lemongrass works under the hood.](https://lemongrass.sankasten.com/guides/architecture)** Three diagrams of the machinery behind your tabs. The app, the agents, lgrassd and its vault daemon, lgrassconf, what is protected by default, and how a session's prompt, hooks and gate reach the app.
 - **[Structured project memory with biblio and lgrass how.](https://lemongrass.sankasten.com/guides/working-with-biblio)** Browse architecture books in Table of Content, track paused work on the Whiteboard, enforce standing laws, manage live PRDs, and report bugs straight to an agent.
 - **[Encrypted credential Vault with scoped channels.](https://lemongrass.sankasten.com/guides/vault)** Keep database passwords, API logins, and approval history encrypted in lgrassd, unlock on demand, inspect active channels, and lock back down in one click.
 - **[Scoped database access with zero credentials in agent context.](https://lemongrass.sankasten.com/guides/database-channels)** Save database credentials behind optional SSH tunnels, open table- and operation-scoped channels manually or via lgrass ask db, and rotate or remove access anytime.

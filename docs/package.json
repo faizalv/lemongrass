@@ -12,6 +12,7 @@
     "@fontsource-variable/dm-sans": "5.3.0",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@sankasten/ui": "0.1.0",
+    "mermaid": "12.4.1",
     "vitepress": "1.6.4"
   }
 }

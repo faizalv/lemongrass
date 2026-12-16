@@ -4,6 +4,7 @@
 
 export const guides = [
   { text: "First 5 minutes", link: "/guides/first-five-minutes" },
+  { text: "How Lemongrass works", link: "/guides/architecture" },
   { text: "Working with biblio", link: "/guides/working-with-biblio" },
   { text: "Vault", link: "/guides/vault" },
   { text: "Database channels", link: "/guides/database-channels" },
