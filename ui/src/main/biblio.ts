@@ -22,7 +22,10 @@ import { dirname, extname, join, posix, relative, resolve, sep } from 'path'
 import { PROJECT_FILE_SCHEME } from './projectFiles'
 import { byLatestActivity } from './biblioActivity'
 import { watchTree, type TreeWatch } from './biblioWatch'
-import { isBiblioCategory } from './biblioGuard'
+import { byIndexFirst, WHITEBOARD_PATH } from '../preload/biblioIndex'
+import type { WhiteboardMoveResult } from '../preload/whiteboardRows'
+import { moveWhiteboardRowIn } from './whiteboardFile'
+import { isBiblioFixed } from './biblioGuard'
 import { listBiblioMedia } from './biblioMedia'
 import { copyEntries, moveEntries, resolveEntries, toRelative } from './projectFilesCore'
 import { imageMimeOf, isTextImage, videoMimeOf } from '../preload/mediaKinds'
@@ -141,6 +144,8 @@ function walk(dir: string, relativeTo: string): BiblioNode[] {
       : []
   )
   const entries = kept.sort((a, b) => {
+    const index = byIndexFirst(toIpcPath(parent), a.name, b.name)
+    if (index) return index
     if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1
     if (a.isDirectory() && newestFirst) return taskRank.get(a.name)! - taskRank.get(b.name)!
     return a.name.localeCompare(b.name)
@@ -323,7 +328,7 @@ export function closeBiblioWatchers(): void {
   debounceTimers.clear()
 }
 
-// The real biblio root for a tree file operation, after refusing a category folder as a source and
+// The real biblio root for a tree file operation, after refusing a fixed path as a source and
 // a path the Windows separator check rejects. Every change reaches the renderer through the watch.
 function checkOps(
   projectPath: string,
@@ -334,7 +339,7 @@ function checkOps(
     return { error: 'outside', done: [] }
   if ([...paths, destDir].some((path) => ipcSegments(path) === null))
     return { error: 'outside', done: [] }
-  if (paths.some((path) => isBiblioCategory(path))) return { error: 'protected', done: [] }
+  if (paths.some((path) => isBiblioFixed(path))) return { error: 'protected', done: [] }
   try {
     return { root: realpathSync(join(projectPath, 'biblio')) }
   } catch {
@@ -503,6 +508,25 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
         return `scratchpad/${slug}/notes.md`
       } catch {
         return null
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'biblio:moveWhiteboardRow',
+    (
+      _event,
+      projectPath: string,
+      shown: string,
+      from: number,
+      to: number
+    ): WhiteboardMoveResult => {
+      try {
+        const root = realpathSync(join(projectPath, 'biblio'))
+        const target = resolveInBiblio(root, WHITEBOARD_PATH)
+        return target ? moveWhiteboardRowIn(target, shown, from, to) : { error: 'failed' }
+      } catch {
+        return { error: 'failed' }
       }
     }
   )

@@ -154,6 +154,7 @@ import type {
   WorkgroupThreadResult,
   ConnectionTestNotice
 } from './types'
+import type { WhiteboardMoveResult } from './whiteboardRows'
 
 // Custom APIs for renderer -- raw PTY bytes only, never a control-signal
 // channel. PTY is display-only.
@@ -346,6 +347,13 @@ const biblio = {
     ipcRenderer.invoke('biblio:readImageFile', filePath),
   archiveScratchpad: (projectPath: string, relativePath: string): Promise<boolean> =>
     ipcRenderer.invoke('biblio:archiveScratchpad', projectPath, relativePath),
+  moveWhiteboardRow: (
+    projectPath: string,
+    shown: string,
+    from: number,
+    to: number
+  ): Promise<WhiteboardMoveResult> =>
+    ipcRenderer.invoke('biblio:moveWhiteboardRow', projectPath, shown, from, to),
   move: (projectPath: string, paths: string[], destDir: string): Promise<BiblioOpsResult> =>
     ipcRenderer.invoke('biblio:move', projectPath, paths, destDir),
   copy: (projectPath: string, paths: string[], destDir: string): Promise<BiblioOpsResult> =>

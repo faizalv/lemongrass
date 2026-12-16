@@ -38,6 +38,7 @@ import {
 import { FILE_OP_ICONS } from '../fileOpIcons'
 import { useBiblioSearch } from '../useBiblioSearch'
 import { mailboxStatus, openMailboxModal } from '../mailboxStatus'
+import { isBiblioIndex } from '../../../preload/biblioIndex'
 import type { BiblioScope } from '../biblioSearch'
 import type { BiblioNode, BiblioOpsResult, BiblioTree } from '../../../preload/types'
 
@@ -114,8 +115,8 @@ async function archiveScratchpad(taskPath: string): Promise<void> {
   emit('refresh')
 }
 
-// The category folders stay in place: their menu offers only Copy path and Paste. Main refuses
-// them too.
+// The category folders and the index files stay in place: their menu offers only Copy path and
+// Paste. Main refuses them too.
 const CATEGORY_PATHS = new Set(['books', 'handover', 'laws', 'scratchpad', 'scratchpad/archive'])
 
 const opError = ref<string | null>(null)
@@ -184,7 +185,7 @@ function openMenu(event: MouseEvent, node: BiblioNode): void {
 const menuItems = computed((): MenuItem[] => {
   const node = menu.value?.node
   if (!node) return []
-  const fixed = CATEGORY_PATHS.has(node.path)
+  const fixed = CATEGORY_PATHS.has(node.path) || isBiblioIndex(node.path)
   const items: MenuItem[] = [{ key: 'copyPath', label: 'Copy path', icon: FILE_OP_ICONS.path }]
   if (!fixed) {
     items.push(

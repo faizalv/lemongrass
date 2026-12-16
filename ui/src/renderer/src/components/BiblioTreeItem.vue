@@ -12,6 +12,7 @@ import { showDragGhost } from '../dragGhost'
 import { setPathDrag } from '../pathDrag'
 import { projectRelativePath } from '../workspace'
 import type { MatchRange } from '../treeSearch'
+import { isBiblioIndex } from '../../../preload/biblioIndex'
 import type { BiblioNode } from '../../../preload/types'
 
 // The expanded folders live in the panel, by path, so a search can open the folders above its
@@ -97,7 +98,12 @@ const isArchivableScratchpadTask = computed((): boolean => {
   <button
     v-if="node.type === 'file'"
     class="tree-item file"
-    :class="{ active: node.path === selectedPath, 'search-cursor': isCursor, cut: isCut }"
+    :class="{
+      active: node.path === selectedPath,
+      index: isBiblioIndex(node.path),
+      'search-cursor': isCursor,
+      cut: isCut
+    }"
     :style="{ paddingLeft: `${depth * 14 + 10}px` }"
     draggable="true"
     @click="emit('select', node.path)"
@@ -105,7 +111,7 @@ const isArchivableScratchpadTask = computed((): boolean => {
     @dragstart="onDragStart"
   >
     <span class="indent" />
-    <TabIcon class="icon" :shapes="biblioFileShapes(node.name)" />
+    <TabIcon class="icon" :shapes="biblioFileShapes(node.path)" />
     <MatchName class="label" :text="biblioLabel(node)" :ranges="ranges" />
   </button>
 
@@ -243,6 +249,17 @@ const isArchivableScratchpadTask = computed((): boolean => {
 .tree-item:hover {
   background: var(--color-surface-2);
   color: var(--color-fg-primary);
+}
+
+/* An index row stands above the files it lists. */
+.tree-item.file.index {
+  margin-bottom: var(--space-1);
+  color: var(--color-fg-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.tree-item.file.index .icon {
+  color: var(--color-fg-secondary);
 }
 
 .tree-item.file.active {

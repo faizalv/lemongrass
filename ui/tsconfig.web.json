@@ -6,8 +6,10 @@
     "src/renderer/src/**/*.vue",
     "src/preload/*.d.ts",
     "src/preload/types.ts",
+    "src/preload/biblioIndex.ts",
     "src/preload/cacheState.ts",
-    "src/preload/mediaKinds.ts"
+    "src/preload/mediaKinds.ts",
+    "src/preload/whiteboardRows.ts"
   ],
   "exclude": [
     "src/renderer/src/**/*.test.ts"

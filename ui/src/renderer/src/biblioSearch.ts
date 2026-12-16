@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
+import { biblioIndexLabel } from '../../preload/biblioIndex.ts'
 import type { MatchRange } from './treeSearch'
 
 export type BiblioScope = 'all' | 'books' | 'scratchpad' | 'handover' | 'laws'
@@ -32,9 +33,11 @@ export interface BiblioSearchResult<T extends BiblioSearchNode = BiblioSearchNod
   capped: boolean
 }
 
-// What a tree row shows: markdown files drop their suffix, so a match never lands on it.
-export function biblioLabel(node: { name: string; type: 'file' | 'dir' }): string {
-  return node.type === 'file' ? node.name.replace(/\.md$/, '') : node.name
+// What a tree row shows: an index file goes by its own name, and markdown files drop their suffix,
+// so a match never lands on it.
+export function biblioLabel(node: { name: string; path: string; type: 'file' | 'dir' }): string {
+  if (node.type === 'dir') return node.name
+  return biblioIndexLabel(node.path) ?? node.name.replace(/\.md$/, '')
 }
 
 export function ancestorsOf(path: string): string[] {

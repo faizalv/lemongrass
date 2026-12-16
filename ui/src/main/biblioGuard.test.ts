@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isBiblioCategory } from './biblioGuard.ts'
+import { isBiblioFixed } from './biblioGuard.ts'
 
 test('the category folders and the root are protected, in any spelling', () => {
   for (const path of [
@@ -19,7 +19,12 @@ test('the category folders and the root are protected, in any spelling', () => {
     'scratchpad/task/..',
     'books/../laws'
   ])
-    assert.equal(isBiblioCategory(path), true, path)
+    assert.equal(isBiblioFixed(path), true, path)
+})
+
+test('the index files are protected', () => {
+  for (const path of ['handover/whiteboard.md', './laws/summary.md', 'handover//whiteboard.md'])
+    assert.equal(isBiblioFixed(path), true, path)
 })
 
 test('entries inside the categories are not protected', () => {
@@ -28,7 +33,7 @@ test('entries inside the categories are not protected', () => {
     'scratchpad/task',
     'scratchpad/archive/task',
     'laws/rule.md',
-    'handover/whiteboard.md'
+    'handover/some-task.md'
   ])
-    assert.equal(isBiblioCategory(path), false, path)
+    assert.equal(isBiblioFixed(path), false, path)
 })

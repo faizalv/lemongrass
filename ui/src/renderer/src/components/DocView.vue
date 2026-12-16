@@ -5,6 +5,7 @@
 import { computed } from 'vue'
 import MarkdownEditor from './MarkdownEditor.vue'
 import TocViewer from './TocViewer.vue'
+import WhiteboardViewer from './WhiteboardViewer.vue'
 import ReadOnlyFile from './ReadOnlyFile.vue'
 import MarkdownReader from './MarkdownReader.vue'
 import {
@@ -16,6 +17,7 @@ import {
   type ProjectRef
 } from '../workspace'
 import { canOpenBiblioMedia } from '../galleryRouting'
+import { WHITEBOARD_PATH } from '../../../preload/biblioIndex'
 import type { WorkspaceTab } from '../../../preload/types'
 import { AppEmptyState } from '@sankasten/ui'
 
@@ -86,6 +88,11 @@ function openLinkedImage(path: string): void {
       />
     </div>
     <TocViewer v-else-if="tab.path === 'books/toc.md'" :project="project" />
+    <WhiteboardViewer
+      v-else-if="tab.path === WHITEBOARD_PATH"
+      :project="project"
+      :open="openLinked"
+    />
     <ReadOnlyFile
       v-else-if="doc.kind !== 'markdown'"
       :entry="doc"

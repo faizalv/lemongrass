@@ -153,6 +153,7 @@ import type {
   WorkgroupThreadResult,
   ConnectionTestNotice
 } from './types'
+import type { WhiteboardMoveResult } from './whiteboardRows'
 
 interface Api {
   ask: {
@@ -337,6 +338,13 @@ interface Api {
     ) => Promise<ScratchpadImageResult>
     readImageFile: (filePath: string) => Promise<ImageFileResult>
     archiveScratchpad: (projectPath: string, relativePath: string) => Promise<boolean>
+    // `shown` is the whiteboard's text as the caller last read it; positions count its rows from 0.
+    moveWhiteboardRow: (
+      projectPath: string,
+      shown: string,
+      from: number,
+      to: number
+    ) => Promise<WhiteboardMoveResult>
     // Paths are biblio-relative. A category folder as a source is refused as protected.
     move: (projectPath: string, paths: string[], destDir: string) => Promise<BiblioOpsResult>
     copy: (projectPath: string, paths: string[], destDir: string) => Promise<BiblioOpsResult>

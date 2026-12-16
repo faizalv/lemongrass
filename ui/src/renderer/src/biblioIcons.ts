@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
+import { WHITEBOARD_PATH, isBiblioIndex } from '../../preload/biblioIndex'
 import type { IconShape } from './tabKinds'
 
 // The biblio tree's drawn icons.
@@ -28,6 +29,14 @@ const CATEGORY: Record<string, IconShape[]> = {
   scratchpad: [path('M9.5 1.5 12.5 4.5 5 12H2V9z')]
 }
 
+// A board on its stand, with ranked lines on it.
+const WHITEBOARD: IconShape[] = [
+  { tag: 'rect', attrs: { x: 1.5, y: 1.5, width: 11, height: 8, rx: 1 } },
+  path('M4 4.25h6M4 6.75h3.5M5 9.5l-1.25 3M9 9.5l1.25 3')
+]
+// The table of content button's lines, for any other index.
+const INDEX: IconShape[] = [path('M2 3h10M2 7h10M2 11h6')]
+
 const FOLDER: IconShape[] = [path('M1.5 3.5h4l1.5 2h5.5v6h-11z')]
 
 const PAGE: IconShape[] = [path('M3 1.5h5l3 3v8H3z'), path('M8 1.5v3h3')]
@@ -53,8 +62,10 @@ export function biblioDirShapes(path: string): IconShape[] {
   return FOLDER
 }
 
-export function biblioFileShapes(name: string): IconShape[] {
-  if (name.endsWith('.md')) return PAGE
-  if (IMAGE_FILE.test(name)) return IMAGE
-  return VIDEO_FILE.test(name) ? VIDEO : CODE_PAGE
+export function biblioFileShapes(filePath: string): IconShape[] {
+  if (filePath === WHITEBOARD_PATH) return WHITEBOARD
+  if (isBiblioIndex(filePath)) return INDEX
+  if (filePath.endsWith('.md')) return PAGE
+  if (IMAGE_FILE.test(filePath)) return IMAGE
+  return VIDEO_FILE.test(filePath) ? VIDEO : CODE_PAGE
 }
