@@ -105,6 +105,13 @@ func recordContext(home, tabID, vendor string, payload []byte, now time.Time) er
 		old.CompactAt == rec.CompactAt {
 		return nil
 	}
+	// A resumed Antigravity process reports its context at launch with figures that can differ from the last ones
+	// recorded, with no response in between, so the idle reminders count from the transcript's last response.
+	if vendor == agyVendor {
+		if at := agyLastResponseAt(p.TranscriptPath); at > 0 && at < rec.SeenAt {
+			rec.SeenAt = at
+		}
+	}
 	// A turn served wholly from cache writes nothing, so it keeps the lifetime an earlier write asked for.
 	rec.CacheTTL = transcriptCacheTTL(p.TranscriptPath)
 	if rec.CacheTTL == 0 && oldErr == nil {
@@ -190,30 +197,55 @@ var (
 // to the prompt cache: each assistant line's usage splits its cache writes into 1h and 5m buckets. It is 0 when no
 // turn in the tail wrote any, or the transcript has no such fields.
 func transcriptCacheTTL(path string) int64 {
-	if path == "" {
-		return 0
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return 0
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return 0
-	}
-	start := max(info.Size()-transcriptTail, 0)
-	buf := make([]byte, info.Size()-start)
-	if _, err := f.ReadAt(buf, start); err != nil {
-		return 0
-	}
-	lines := strings.Split(string(buf), "\n")
+	lines := transcriptTailLines(path)
 	for i := len(lines) - 1; i >= 0; i-- {
 		if bucketTokens(cache1h, lines[i]) > 0 {
 			return 3600
 		}
 		if bucketTokens(cache5m, lines[i]) > 0 {
 			return 300
+		}
+	}
+	return 0
+}
+
+// transcriptTailLines returns the lines of a transcript's last transcriptTail bytes, the first one possibly partial,
+// or nil when it cannot be read.
+func transcriptTailLines(path string) []string {
+	if path == "" {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil
+	}
+	start := max(info.Size()-transcriptTail, 0)
+	buf := make([]byte, info.Size()-start)
+	if _, err := f.ReadAt(buf, start); err != nil {
+		return nil
+	}
+	return strings.Split(string(buf), "\n")
+}
+
+// agyLastResponseAt returns the epoch seconds of the latest model response in an Antigravity transcript's tail, 0
+// when there is none.
+func agyLastResponseAt(path string) int64 {
+	lines := transcriptTailLines(path)
+	for i := len(lines) - 1; i >= 0; i-- {
+		if !strings.Contains(lines[i], `"PLANNER_RESPONSE"`) {
+			continue
+		}
+		var step agyLogStep
+		if json.Unmarshal([]byte(lines[i]), &step) != nil || step.Source != "MODEL" || step.Type != "PLANNER_RESPONSE" {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339, step.CreatedAt); err == nil {
+			return at.Unix()
 		}
 	}
 	return 0

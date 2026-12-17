@@ -5,8 +5,10 @@ package agentusage
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -169,5 +171,34 @@ func TestAgyEmptyAndMalformedPayload(t *testing.T) {
 	}
 	if err := RecordAgy(home, []byte(`{`), time.Now()); err == nil {
 		t.Fatal("malformed payload accepted")
+	}
+}
+
+func TestAgyContextSeenAtFromTranscript(t *testing.T) {
+	home := t.TempDir()
+	transcript := filepath.Join(t.TempDir(), "transcript.jsonl")
+	if err := os.WriteFile(transcript, []byte(
+		`{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"2026-12-17T01:00:00Z"}`+"\n"+
+			`{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-12-17T01:00:05Z","input_tokens":2000,"cache_read_tokens":90000}`+"\n"+
+			`{"step_index":3,"source":"SYSTEM_SDK","type":"SYSTEM_MESSAGE","created_at":"2026-12-17T01:00:06Z"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	payload := func(path string, input int64) []byte {
+		return []byte(fmt.Sprintf(`{"transcript_path":%q,"context_window":{"context_window_size":1048576,"current_usage":{"input_tokens":%d,"cache_read_input_tokens":90000}}}`, path, input))
+	}
+	launch := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	if err := RecordAgyContext(home, "agy-tab", payload(transcript, 2000), launch); err != nil {
+		t.Fatal(err)
+	}
+	contexts, _ := ReadContexts(home)
+	if want := time.Date(2026, 12, 17, 1, 0, 5, 0, time.UTC).Unix(); contexts["agy-tab"].SeenAt != want {
+		t.Fatalf("seen_at = %d, want the last response %d", contexts["agy-tab"].SeenAt, want)
+	}
+	if err := RecordAgyContext(home, "agy-tab", payload("", 3000), launch); err != nil {
+		t.Fatal(err)
+	}
+	contexts, _ = ReadContexts(home)
+	if contexts["agy-tab"].SeenAt != launch.Unix() {
+		t.Fatalf("seen_at without a transcript = %d, want the write time", contexts["agy-tab"].SeenAt)
 	}
 }

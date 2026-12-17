@@ -41,7 +41,9 @@ import {
   focusTab,
   openConflict,
   openVault,
+  layoutIdOf,
   shellTabById,
+  tabProjectId,
   workspaceOf,
   type ProjectRef
 } from './workspace'
@@ -481,13 +483,18 @@ function stateOf(reason: string | null | undefined): TabWatch['state'] {
 
 // shown: the tab is its pane's active tab in the active project. focused: it is also the active
 // tab of the pane the human works in, the only place a reminder banner is surely in view.
+// Every member of a sibling group shares the anchor's layout, so only the project's own shells are
+// returned: each tab is judged once, under the project its pane banner uses.
 function shellTabsOf(project: Project): { tabId: string; shown: boolean; focused: boolean }[] {
   const layout = workspaceOf(project.id)?.layout
   const root = layout?.root ?? null
-  const active = host?.activeProjectId() === project.id
+  const layoutId = layoutIdOf(project.id)
+  // Any member being active shows the shared layout.
+  const activeId = host?.activeProjectId()
+  const active = !!activeId && layoutIdOf(activeId) === layoutId
   return tree.allLeaves(root).flatMap((leaf) =>
     leaf.tabs
-      .filter((tab) => tab.kind === 'shell')
+      .filter((tab) => tab.kind === 'shell' && tabProjectId(layoutId, tab) === project.id)
       .map((tab) => {
         const shown = active && leaf.activeTabId === tab.id
         return { tabId: tab.id, shown, focused: shown && leaf.id === layout?.focusedPaneId }
