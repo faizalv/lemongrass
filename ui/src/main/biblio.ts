@@ -18,6 +18,7 @@ import {
   writeFileSync,
   type FSWatcher
 } from 'fs'
+import { copyFile, stat } from 'fs/promises'
 import { dirname, extname, join, posix, relative, resolve, sep } from 'path'
 import { PROJECT_FILE_SCHEME } from './projectFiles'
 import { byLatestActivity } from './biblioActivity'
@@ -45,11 +46,15 @@ const MEDIA_SCHEME = 'biblio-media'
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_TEXT_BYTES = 2 * 1024 * 1024
 const BINARY_SNIFF_BYTES = 8 * 1024
+// An image read from a path may be this large; the renderer compresses it under MAX_IMAGE_BYTES.
+const MAX_IMAGE_SOURCE_BYTES = 50 * 1024 * 1024
+const MAX_VIDEO_BYTES = 200 * 1024 * 1024
 const IMAGE_EXTENSIONS: Record<string, string> = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
   'image/gif': '.gif',
-  'image/webp': '.webp'
+  'image/webp': '.webp',
+  'image/svg+xml': '.svg'
 }
 
 export interface BiblioNode {
@@ -344,6 +349,39 @@ function checkOps(
     return { root: realpathSync(join(projectPath, 'biblio')) }
   } catch {
     return { error: 'notFound', done: [] }
+  }
+}
+
+// A pasted file:// URI or a plain path, as a local path; null for a URI the host cannot read.
+function localPathOf(pathOrURL: string): string | null {
+  try {
+    return pathOrURL.startsWith('file:') ? fileURLToPath(pathOrURL) : pathOrURL
+  } catch {
+    return null
+  }
+}
+
+// A fresh file in the note's task images/ folder, created on demand, and its path relative to the
+// note. Null for a note with no task folder, an archived note or a path outside biblio/.
+function scratchpadMediaTarget(
+  projectPath: string,
+  notePath: string,
+  extension: string
+): { file: string; fromNote: string } | null {
+  const noteParts = ipcSegments(notePath)
+  if (!noteParts || noteParts[0] !== 'scratchpad' || noteParts.length < 3) return null
+  if (noteParts[1] === 'archive') return null
+  try {
+    const root = realpathSync(join(projectPath, 'biblio'))
+    const note = resolveInBiblio(root, notePath)
+    const imagesDir = resolveInBiblio(root, join('scratchpad', noteParts[1], IMAGES_DIR))
+    if (!note || !imagesDir || !statSync(dirname(note)).isDirectory()) return null
+    mkdirSync(imagesDir, { recursive: true })
+    const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}${extension}`
+    const file = join(imagesDir, name)
+    return { file, fromNote: relative(dirname(note), file).split(sep).join(posix.sep) }
+  } catch {
+    return null
   }
 }
 
@@ -661,53 +699,60 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
       const extension = IMAGE_EXTENSIONS[mime]
       if (!extension) return { error: 'unsupported' }
       if (bytes.byteLength > MAX_IMAGE_BYTES) return { error: 'too-large' }
-      const noteParts = ipcSegments(notePath)
-      if (
-        !noteParts ||
-        noteParts[0] !== 'scratchpad' ||
-        noteParts.length < 3 ||
-        noteParts[1] === 'archive'
-      )
-        return { error: 'failed' }
+      const target = scratchpadMediaTarget(projectPath, notePath, extension)
+      if (!target) return { error: 'failed' }
       try {
-        const root = realpathSync(join(projectPath, 'biblio'))
-        const note = resolveInBiblio(root, notePath)
-        const imagesDir = resolveInBiblio(root, join('scratchpad', noteParts[1], IMAGES_DIR))
-        if (!note || !imagesDir || !statSync(dirname(note)).isDirectory())
-          return { error: 'failed' }
-        mkdirSync(imagesDir, { recursive: true })
-        const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}${extension}`
-        writeFileSync(join(imagesDir, name), Buffer.from(bytes))
-        return { path: relative(dirname(note), join(imagesDir, name)).split(sep).join(posix.sep) }
+        writeFileSync(target.file, Buffer.from(bytes))
+        return { path: target.fromNote }
       } catch {
         return { error: 'failed' }
       }
     }
   )
 
-  // Reads an image file the user pasted as a path.
+  // Copies a dropped or pasted video into the note's task folder from its own path, so a large
+  // file never crosses IPC as bytes. Returns its path relative to the note.
+  ipcMain.handle(
+    'biblio:importScratchpadVideo',
+    async (
+      _event,
+      projectPath: string,
+      notePath: string,
+      pathOrURL: string
+    ): Promise<{ path: string } | { error: 'too-large' | 'unsupported' | 'failed' }> => {
+      const source = localPathOf(pathOrURL)
+      if (!source) return { error: 'failed' }
+      if (!videoMimeOf(source)) return { error: 'unsupported' }
+      try {
+        const stats = await stat(source)
+        if (!stats.isFile()) return { error: 'failed' }
+        if (stats.size > MAX_VIDEO_BYTES) return { error: 'too-large' }
+        const target = scratchpadMediaTarget(projectPath, notePath, extname(source).toLowerCase())
+        if (!target) return { error: 'failed' }
+        await copyFile(source, target.file)
+        return { path: target.fromNote }
+      } catch {
+        return { error: 'failed' }
+      }
+    }
+  )
+
+  // Reads an image file the user pasted or dragged in as a path. The renderer compresses it
+  // before saving, so the source may be larger than the stored limit.
   ipcMain.handle(
     'biblio:readImageFile',
     (
       _event,
       pathOrURL: string
     ): { bytes: Uint8Array; mime: string } | { error: 'too-large' | 'unsupported' | 'failed' } => {
-      let filePath: string
-      try {
-        filePath = pathOrURL.startsWith('file:') ? fileURLToPath(pathOrURL) : pathOrURL
-      } catch {
-        return { error: 'failed' }
-      }
-      const mime = Object.keys(IMAGE_EXTENSIONS).find(
-        (m) =>
-          IMAGE_EXTENSIONS[m] === extname(filePath).toLowerCase() ||
-          (m === 'image/jpeg' && extname(filePath).toLowerCase() === '.jpeg')
-      )
-      if (!mime) return { error: 'unsupported' }
+      const filePath = localPathOf(pathOrURL)
+      if (!filePath) return { error: 'failed' }
+      const mime = imageMimeOf(filePath)
+      if (!mime || !IMAGE_EXTENSIONS[mime]) return { error: 'unsupported' }
       try {
         const stats = statSync(filePath)
         if (!stats.isFile()) return { error: 'failed' }
-        if (stats.size > MAX_IMAGE_BYTES) return { error: 'too-large' }
+        if (stats.size > MAX_IMAGE_SOURCE_BYTES) return { error: 'too-large' }
         return { bytes: readFileSync(filePath), mime }
       } catch {
         return { error: 'failed' }

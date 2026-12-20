@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   biblioImageUrl,
+  biblioVideoUrl,
   classifyReaderLink,
   headingAnchor,
   projectImageUrl,
@@ -138,4 +139,34 @@ test('raw HTML shows as text and comments are dropped', () => {
   assert.doesNotMatch(html, /claude|end|<details|<summary/)
   assert.match(html, /<p>kept<\/p>/)
   assert.match(html, /&lt;details&gt;&lt;summary&gt;x&lt;\/summary&gt;/)
+})
+
+test('a video reference plays in place when a video URL is given', () => {
+  const html = renderReaderMarkdown(
+    '![clip](images/a.mp4)',
+    'scratchpad/t/notes.md',
+    biblioImageUrl('/p'),
+    { videoUrl: biblioVideoUrl('/p') }
+  )
+  assert.match(
+    html,
+    /<video src="biblio-media:\/\/project\/\?p=%2Fp&amp;f=scratchpad%2Ft%2Fimages%2Fa\.mp4" controls preload="metadata" aria-label="clip"><\/video>/
+  )
+  assert.doesNotMatch(html, /data-image-path/)
+})
+
+test('a video reference stays an image without a video URL', () => {
+  const html = renderReaderMarkdown(
+    '![](images/a.mp4)',
+    'scratchpad/t/notes.md',
+    biblioImageUrl('/p')
+  )
+  assert.match(html, /<img src="biblio-image:/)
+})
+
+test('a pending blob video plays as written', () => {
+  const html = renderReaderMarkdown('![](blob:app/123#video.webm)', '', (path) => path, {
+    videoUrl: (path) => path
+  })
+  assert.match(html, /<video src="blob:app\/123#video\.webm"/)
 })

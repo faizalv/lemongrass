@@ -4,6 +4,7 @@
 import type { Block, Inline, ListItem } from './markdown/ast.ts'
 import { parseMarkdown } from './markdown/parse.ts'
 import { escapeHtml, headingAnchor, renderMarkdown } from './markdown/render.ts'
+import { videoMimeOf } from '../../preload/mediaKinds.ts'
 
 export { headingAnchor }
 
@@ -75,10 +76,18 @@ export function projectImageUrl(projectPath: string): ImageUrl {
   return (path) => `project-file://project/?${new URLSearchParams({ p: projectPath, f: path })}`
 }
 
+// The streaming scheme for a video under biblio/, which serves byte ranges so the player can seek.
+export function biblioVideoUrl(projectPath: string): ImageUrl {
+  return (path) => `biblio-media://project/?${new URLSearchParams({ p: projectPath, f: path })}`
+}
+
 export interface ReaderOptions {
   // Task boxes carry `data-task-line`, the 0-based source line of their `[ ]` marker, so an
   // editable preview can toggle that line.
   interactiveTasks?: boolean
+  // Where an image reference to a video file loads from. Without it such a reference stays an
+  // <img>, which shows nothing, so only callers whose root can stream video pass it.
+  videoUrl?: ImageUrl
 }
 
 // Renders a read-only markdown file whose `docPath` is relative to a root (biblio/ or the project).
@@ -95,7 +104,7 @@ export function renderReaderMarkdown(
   return renderMarkdown(parseMarkdown(source), {
     anchors: true,
     code: mermaidBlock,
-    image: (node) => readerImage(node, docPath, imageUrl),
+    image: (node) => readerImage(node, docPath, imageUrl, options.videoUrl),
     task: (task) => taskBox(task, options.interactiveTasks ?? false)
   })
 }
@@ -117,17 +126,28 @@ function taskBox(task: NonNullable<ListItem['task']>, interactive: boolean): str
 function readerImage(
   node: Extract<Inline, { type: 'image' }>,
   docPath: string,
-  imageUrl: ImageUrl
+  imageUrl: ImageUrl,
+  videoUrl: ImageUrl | undefined
 ): string {
   let src = node.src
   let resolvedPath: string | null = null
+  const title = node.title ? ` title="${escapeHtml(node.title)}"` : ''
+  const video = (url: string): string => {
+    const label = node.alt ? ` aria-label="${escapeHtml(node.alt)}"` : ''
+    return `<video src="${escapeHtml(url)}" controls preload="metadata"${label}${title}></video>`
+  }
+  // A src with a scheme is used as written; the create form's pending video is a blob: URL that
+  // names its kind in the fragment (blob:...#video.mp4).
+  if (SCHEME.test(src) && videoUrl && videoMimeOf(src.split('?')[0])) return video(src)
   if (!SCHEME.test(src) && !src.startsWith('/')) {
     const path = resolveDocRelative(docPath, src.split(/[?#]/)[0])
     if (!path) return `<span class="md-image-missing">${escapeHtml(node.alt || node.src)}</span>`
+    // A video plays in place, so it carries no data-image-path and a click works its controls
+    // instead of opening the gallery.
+    if (videoUrl && videoMimeOf(path)) return video(videoUrl(path))
     resolvedPath = path
     src = imageUrl(path)
   }
-  const title = node.title ? ` title="${escapeHtml(node.title)}"` : ''
   const dataPath = resolvedPath ? ` data-image-path="${escapeHtml(resolvedPath)}"` : ''
   return `<img src="${escapeHtml(src)}" alt="${escapeHtml(node.alt)}"${title}${dataPath}>`
 }

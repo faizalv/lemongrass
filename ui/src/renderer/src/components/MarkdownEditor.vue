@@ -19,7 +19,12 @@ import {
   type AppInputHandle
 } from '@sankasten/ui'
 import MarkdownReader from './MarkdownReader.vue'
-import { biblioImageUrl, renderReaderMarkdown, type ImageUrl } from '../readerMarkdown'
+import {
+  biblioImageUrl,
+  biblioVideoUrl,
+  renderReaderMarkdown,
+  type ImageUrl
+} from '../readerMarkdown'
 import {
   EditHistory,
   enterInList,
@@ -38,8 +43,12 @@ import {
   toggleTaskAtLine,
   type EditState
 } from '../markdown/edit'
-import { isAbsolutePath, lastSegment } from '../pathForm'
+import { isAbsolutePath, lastSegment, pathBelow } from '../pathForm'
 import { isWindows } from '../platform'
+import { PATH_DRAG_MIME } from '../pathDrag'
+import { fileUrlToPath, projectFilePath, relativeFromNote } from '../mediaDrop'
+import { compressImage } from '../imageCompress'
+import { mediaKindOf, type MediaKind } from '../../../preload/mediaKinds'
 
 // The scratchpad editor edits the markdown source itself and shows it rendered beside or instead
 // of it. Nothing ever regenerates the source, so text the human did not touch is saved as it was.
@@ -54,7 +63,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
-  'image-pending': [url: string, file: File]
+  // A file for an image, the source path for a video, which is copied from disk once the note exists.
+  'image-pending': [url: string, source: File | string]
 }>()
 
 const PREVIEW_DELAY_MS = 150
@@ -213,7 +223,8 @@ const previewHtml = computed(() =>
   mode.value === 'edit'
     ? ''
     : renderReaderMarkdown(previewSource.value, props.notePath ?? '', imageUrl.value, {
-        interactiveTasks: true
+        interactiveTasks: true,
+        videoUrl: props.projectPath ? biblioVideoUrl(props.projectPath) : (path) => path
       })
 )
 
@@ -358,14 +369,41 @@ function showImageNotice(message: string): void {
   noticeTimer = setTimeout(() => (imageNotice.value = ''), 4000)
 }
 
+// The stored limits; main checks them again. An image read from a path may be larger, since it is
+// compressed before it is saved.
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
-const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
-const IMAGE_PATH = /\.(png|jpe?g|gif|webp)$/i
+const MAX_VIDEO_BYTES = 200 * 1024 * 1024
 
 const errorMessages = {
-  'too-large': 'Image is larger than 10 MB.',
-  unsupported: 'Only PNG, JPEG, GIF and WebP images are supported.',
-  failed: 'Could not save the image.'
+  'too-large': 'Images are limited to 10 MB and videos to 200 MB.',
+  unsupported: 'Only PNG, JPEG, GIF, WebP and SVG images and MP4 and WebM videos are supported.',
+  failed: 'Could not save the file.'
+}
+
+// A dropped or pasted file, or the path or file:// URI of one on disk.
+type MediaSource = File | string
+
+function kindOfSource(item: MediaSource): MediaKind | null {
+  if (typeof item === 'string') {
+    return mediaKindOf(item.startsWith('file:') ? (fileUrlToPath(item, isWindows) ?? '') : item)
+  }
+  return mediaKindOf(item.name) ?? (item.type.startsWith('image/') ? 'image' : null)
+}
+
+// The local path behind a source, '' when it has none, such as a pasted screenshot.
+function localPath(item: MediaSource): string {
+  if (typeof item !== 'string') return window.api.biblio.pathForFile(item)
+  return item.startsWith('file:') ? (fileUrlToPath(item, isWindows) ?? '') : item
+}
+
+// The markdown target for a file that already lives in this project's biblio/, relative to the
+// note, so the note points at it instead of holding a second copy. Null when it lives elsewhere or
+// the note has no folder yet.
+function referenceInBiblio(path: string): string | null {
+  const { projectPath, notePath } = props
+  if (!path || !projectPath || !notePath) return null
+  const below = pathBelow(projectFilePath(projectPath, 'biblio', isWindows), path, isWindows)
+  return below ? relativeFromNote(notePath, below) : null
 }
 
 async function pathToFile(path: string): Promise<File | null> {
@@ -378,72 +416,122 @@ async function pathToFile(path: string): Promise<File | null> {
   return new File([new Uint8Array(result.bytes)], name, { type: result.mime })
 }
 
-async function insertImages(sources: (File | string)[], position: number): Promise<void> {
+// Copies a video into the task from its own path; the create form keeps it pending until the note
+// exists. Returns the markdown target, or null after showing why it failed.
+async function storeVideo(item: MediaSource, path: string): Promise<string | null> {
   const { projectPath, notePath } = props
+  if (typeof item !== 'string' && item.size > MAX_VIDEO_BYTES) {
+    showImageNotice(errorMessages['too-large'])
+    return null
+  }
+  if (!path) {
+    showImageNotice(errorMessages.failed)
+    return null
+  }
+  if (projectPath && notePath) {
+    const result = await window.api.biblio.importScratchpadVideo(projectPath, notePath, path)
+    if ('error' in result) {
+      showImageNotice(errorMessages[result.error])
+      return null
+    }
+    return result.path
+  }
+  // The fragment names the kind, so the preview draws a player for the blob.
+  const extension = path.slice(path.lastIndexOf('.')).toLowerCase()
+  const url =
+    typeof item === 'string'
+      ? `pending:${pendingCount++}#video${extension}`
+      : `${URL.createObjectURL(item)}#video${extension}`
+  emit('image-pending', url, path)
+  return url
+}
+let pendingCount = 0
+
+// Compresses an image and saves it into the task, or keeps it pending in the create form.
+async function storeImage(item: MediaSource): Promise<string | null> {
+  const { projectPath, notePath } = props
+  const original = typeof item === 'string' ? await pathToFile(item) : item
+  if (!original) return null
+  const file = await compressImage(original)
+  if (file.size > MAX_IMAGE_BYTES) {
+    showImageNotice(errorMessages['too-large'])
+    return null
+  }
+  if (projectPath && notePath) {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const result = await window.api.biblio.saveScratchpadImage(
+      projectPath,
+      notePath,
+      bytes,
+      file.type
+    )
+    if ('error' in result) {
+      showImageNotice(errorMessages[result.error])
+      return null
+    }
+    return result.path
+  }
+  const url = URL.createObjectURL(file)
+  emit('image-pending', url, file)
+  return url
+}
+
+async function insertMedia(sources: MediaSource[], position: number): Promise<void> {
   let at = position
   for (const item of sources) {
-    const file = typeof item === 'string' ? await pathToFile(item) : item
-    if (!file) continue
-    if (!IMAGE_MIMES.includes(file.type)) {
+    const kind = kindOfSource(item)
+    if (!kind) {
       showImageNotice(errorMessages.unsupported)
       continue
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      showImageNotice(errorMessages['too-large'])
-      continue
-    }
-    let src: string
-    if (projectPath && notePath) {
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      const result = await window.api.biblio.saveScratchpadImage(
-        projectPath,
-        notePath,
-        bytes,
-        file.type
-      )
-      if ('error' in result) {
-        showImageNotice(errorMessages[result.error])
-        continue
-      }
-      src = result.path
-    } else {
-      src = URL.createObjectURL(file)
-      emit('image-pending', src, file)
-    }
+    const path = localPath(item)
+    const src =
+      referenceInBiblio(path) ??
+      (kind === 'video' ? await storeVideo(item, path) : await storeImage(item))
+    if (!src) continue
     const next = insertImageAt(text.value, at, src)
     apply(next)
     at = next.start
   }
 }
 
-function imageFiles(list: FileList | null | undefined): File[] {
-  return Array.from(list ?? []).filter((file) => file.type.startsWith('image/'))
+function mediaFiles(list: FileList | null | undefined): File[] {
+  return Array.from(list ?? []).filter((file) => kindOfSource(file))
 }
 
-function pastedImagePaths(data: DataTransfer | null): string[] {
+function pastedMediaPaths(data: DataTransfer | null): string[] {
   const value = data?.getData('text/uri-list') || data?.getData('text/plain') || ''
   const lines = value
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'))
-  // A file URL goes to main as is, which turns it into a path the host's own way (file:///C:/x.png on Windows).
   const paths = lines.map((line) => {
     if (line.startsWith('file://')) return line
     return isAbsolutePath(line, isWindows) ? line : ''
   })
-  return paths.length && paths.every((path) => IMAGE_PATH.test(path)) ? paths : []
+  return paths.length && paths.every((path) => path && kindOfSource(path)) ? paths : []
 }
 
 function onPaste(event: ClipboardEvent): void {
-  const files = imageFiles(event.clipboardData?.files)
-  const sources = files.length ? files : pastedImagePaths(event.clipboardData ?? null)
+  const files = mediaFiles(event.clipboardData?.files)
+  const sources = files.length ? files : pastedMediaPaths(event.clipboardData ?? null)
   if (!sources.length) return
   event.preventDefault()
-  void insertImages(sources, current().start)
+  void insertMedia(sources, current().start)
+}
+
+// A row dragged from the biblio tree or the Files view, as an absolute path, when it is media.
+function draggedRowPath(event: DragEvent): string | null {
+  const relative = event.dataTransfer?.getData(PATH_DRAG_MIME)
+  if (!relative || !props.projectPath || !mediaKindOf(relative)) return null
+  return projectFilePath(props.projectPath, relative, isWindows)
 }
 
 function onDragOver(event: DragEvent): void {
-  if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+  const types = event.dataTransfer?.types ?? []
+  if (types.includes('Files') || (props.projectPath && types.includes(PATH_DRAG_MIME))) {
+    event.preventDefault()
+  }
 }
 
 // The text offset under the pointer, where the textarea reports one, else the caret.
@@ -457,10 +545,12 @@ function dropOffset(event: DragEvent): number {
 }
 
 function onDrop(event: DragEvent): void {
-  const files = imageFiles(event.dataTransfer?.files)
-  if (!files.length) return
+  const files = mediaFiles(event.dataTransfer?.files)
+  const row = files.length ? null : draggedRowPath(event)
+  const sources: MediaSource[] = files.length ? files : row ? [row] : []
+  if (!sources.length) return
   event.preventDefault()
-  void insertImages(files, dropOffset(event))
+  void insertMedia(sources, dropOffset(event))
 }
 
 // A new value from outside, such as the file changing on disk, replaces the text without being

@@ -338,6 +338,12 @@ interface Api {
       mime: string
     ) => Promise<ScratchpadImageResult>
     readImageFile: (filePath: string) => Promise<ImageFileResult>
+    importScratchpadVideo: (
+      projectPath: string,
+      notePath: string,
+      filePath: string
+    ) => Promise<ScratchpadImageResult>
+    pathForFile: (file: File) => string
     archiveScratchpad: (projectPath: string, relativePath: string) => Promise<boolean>
     // `shown` is the whiteboard's text as the caller last read it; positions count its rows from 0.
     moveWhiteboardRow: (

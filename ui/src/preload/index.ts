@@ -346,6 +346,14 @@ const biblio = {
     ipcRenderer.invoke('biblio:saveScratchpadImage', projectPath, notePath, bytes, mime),
   readImageFile: (filePath: string): Promise<ImageFileResult> =>
     ipcRenderer.invoke('biblio:readImageFile', filePath),
+  importScratchpadVideo: (
+    projectPath: string,
+    notePath: string,
+    filePath: string
+  ): Promise<ScratchpadImageResult> =>
+    ipcRenderer.invoke('biblio:importScratchpadVideo', projectPath, notePath, filePath),
+  // The disk path of a file dropped from the desktop, '' for one with none, such as pasted data.
+  pathForFile: (file: File): string => webUtils.getPathForFile(file),
   archiveScratchpad: (projectPath: string, relativePath: string): Promise<boolean> =>
     ipcRenderer.invoke('biblio:archiveScratchpad', projectPath, relativePath),
   moveWhiteboardRow: (

@@ -287,9 +287,15 @@ function onClick(event: MouseEvent): void {
   background: var(--color-surface-0);
 }
 
-.markdown-body :deep(img) {
+.markdown-body :deep(img),
+.markdown-body :deep(video) {
   max-width: 100%;
   border-radius: var(--radius-md);
+}
+
+.markdown-body :deep(video) {
+  display: block;
+  background: var(--color-surface-0);
 }
 
 .markdown-body :deep(img[data-image-path]) {

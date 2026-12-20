@@ -215,24 +215,30 @@ const showCreateForm = ref(false)
 const newTitle = ref('')
 const newContent = ref('')
 const creating = ref(false)
-const pendingImages = new Map<string, File>()
+// Media dropped into the create form before its note exists, keyed by the URL the markdown holds:
+// an image as a File, a video as its source path, copied from disk once the note is created.
+const pendingImages = new Map<string, File | string>()
 
 function clearPendingImages(): void {
-  for (const url of pendingImages.keys()) URL.revokeObjectURL(url)
+  for (const url of pendingImages.keys()) {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url.split('#')[0])
+  }
   pendingImages.clear()
 }
 
 async function storePendingImages(notePath: string, content: string): Promise<void> {
   let resolved = content
-  for (const [url, file] of pendingImages) {
+  for (const [url, source] of pendingImages) {
     if (!resolved.includes(url)) continue
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const result = await window.api.biblio.saveScratchpadImage(
-      props.project.path,
-      notePath,
-      bytes,
-      file.type
-    )
+    const result =
+      typeof source === 'string'
+        ? await window.api.biblio.importScratchpadVideo(props.project.path, notePath, source)
+        : await window.api.biblio.saveScratchpadImage(
+            props.project.path,
+            notePath,
+            new Uint8Array(await source.arrayBuffer()),
+            source.type
+          )
     if ('path' in result) resolved = resolved.replaceAll(url, result.path)
   }
   if (resolved !== content) await window.api.biblio.write(props.project.path, notePath, resolved)
@@ -434,7 +440,7 @@ async function submitCreate(): Promise<void> {
       />
       <MarkdownEditor
         v-model="newContent"
-        @image-pending="(url, file) => pendingImages.set(url, file)"
+        @image-pending="(url, source) => pendingImages.set(url, source)"
       />
       <template #footer>
         <AppButton @click="cancelCreate">Cancel</AppButton>
