@@ -30,10 +30,10 @@ function run() {
   const board = $.NSPasteboard.generalPasteboard
   const items = board.pasteboardItems
   const out = { changeCount: board.changeCount, items: [] }
-  for (let i = 0; i < items.count; i++) {
+  for (let i = 0; i < Number(items.count); i++) {
     const types = items.objectAtIndex(i).types
     const names = []
-    for (let j = 0; j < types.count; j++) names.push(types.objectAtIndex(j).js)
+    for (let j = 0; j < Number(types.count); j++) names.push(types.objectAtIndex(j).js)
     out.items.push(names)
   }
   return JSON.stringify(out)
@@ -115,7 +115,9 @@ function run(argv) {
 if (process.platform === 'darwin') {
   for (const [name, script] of Object.entries(MAC_WRITE_VARIANTS)) {
     for (let i = 0; i < 3; i++) {
-      console.log(`variant ${name}: ${run(macScriptCommand(script, paths)).trim()}`)
+      const inside = run(macScriptCommand(script, paths)).trim()
+      const after = run(macScriptCommand(MAC_ITEMS_SCRIPT)).trim()
+      console.log(`variant ${name}: inside ${inside}, after exit ${after}`)
     }
   }
 }

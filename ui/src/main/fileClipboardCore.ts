@@ -81,8 +81,9 @@ function stringPaths(value: unknown, absolute: (path: string) => boolean): strin
 
 // macOS: JavaScript for Automation through osascript, since Electron's clipboard writes one item
 // and Finder takes several files only as several file URL items. Each file is its own
-// NSPasteboardItem in an NSArray built in Objective-C, and the write checks the item count, since
-// passing a bridged JavaScript array of NSURLs left a single item on a macOS runner. Finder has no
+// NSPasteboardItem holding its URL string, so the data is on the pasteboard before osascript
+// exits; NSURLs written as objects kept only the first item once the writing process was gone.
+// The bridge returns counts as strings, hence Number(). Finder has no
 // cut for files, so nothing marks one. The paths arrive as arguments, never inside the script text.
 export const MAC_WRITE_SCRIPT = `ObjC.import('AppKit')
 function run(argv) {
@@ -95,7 +96,7 @@ function run(argv) {
   const board = $.NSPasteboard.generalPasteboard
   board.clearContents
   const written = board.writeObjects(items)
-  const count = board.pasteboardItems.count
+  const count = Number(board.pasteboardItems.count)
   return written && count === argv.length ? 'ok' : 'failed ' + count + '/' + argv.length
 }`
 
@@ -106,7 +107,8 @@ function run() {
   const urls = board.readObjectsForClassesOptions($([$.NSURL]), options)
   const paths = []
   if (urls && !urls.isNil()) {
-    for (let i = 0; i < urls.count; i++) paths.push(urls.objectAtIndex(i).path.js)
+    const count = Number(urls.count)
+    for (let i = 0; i < count; i++) paths.push(urls.objectAtIndex(i).path.js)
   }
   return JSON.stringify(paths)
 }`
