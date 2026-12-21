@@ -39,6 +39,7 @@ import {
 } from './windowState'
 import { registerBiblioHandlers, registerBiblioImageScheme, closeBiblioWatchers } from './biblio'
 import { registerProjectFileHandlers, closeProjectFileWatchers } from './projectFiles'
+import { registerFileClipboardHandlers } from './fileClipboard'
 import { registerGitHandlers } from './git'
 import { registerReviewHandlers } from './review'
 import { registerConflictAgentHandlers } from './conflictAgent'
@@ -165,6 +166,7 @@ app.whenReady().then(async () => {
   registerTabSessionHandlers(lgrassdPath)
   registerBiblioHandlers(() => mainWindow?.webContents)
   registerProjectFileHandlers(() => mainWindow?.webContents)
+  registerFileClipboardHandlers()
   registerGitHandlers(lgrassdPath)
   registerReviewHandlers()
   registerDeviceHandlers(() => mainWindow?.webContents)

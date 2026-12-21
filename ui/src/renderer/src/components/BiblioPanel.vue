@@ -29,12 +29,16 @@ import {
   type ProjectRef
 } from '../workspace'
 import { biblioExpandedOf } from '../explorerStore'
+import { biblioClipboard, clearBiblioClipboard, opErrorText } from '../explorerOps'
 import {
-  biblioClipboard,
-  clearBiblioClipboard,
-  opErrorText,
-  putOnBiblioClipboard
-} from '../explorerOps'
+  finishCut,
+  putTreeFiles,
+  refreshSystemFiles,
+  systemClipboardSupported,
+  systemFiles
+} from '../systemFileClipboard'
+import { droppedPaths, isOSFileDrag } from '../osFileDrop'
+import { isBiblioWriteTarget } from '../../../preload/biblioWriteTarget'
 import { FILE_OP_ICONS } from '../fileOpIcons'
 import { useBiblioSearch } from '../useBiblioSearch'
 import { mailboxStatus, openMailboxModal } from '../mailboxStatus'
@@ -138,16 +142,29 @@ const cutPaths = computed((): string[] =>
     : []
 )
 
-const canPaste = computed(
-  () => biblioClipboard.projectPath === props.project.path && biblioClipboard.paths.length > 0
+const hasClipboardFiles = computed(() =>
+  systemClipboardSupported
+    ? systemFiles.paths.length > 0
+    : biblioClipboard.projectPath === props.project.path && biblioClipboard.paths.length > 0
 )
 
 function parentOf(path: string): string {
   return path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 }
 
+function folderOf(node: BiblioNode): string {
+  return node.type === 'dir' ? node.path : parentOf(node.path)
+}
+
+async function cutOrCopy(mode: 'cut' | 'copy', path: string): Promise<void> {
+  const error = await putTreeFiles(props.project.path, 'biblio', mode, [path])
+  if (error) showOpResult({ error, done: [] })
+}
+
 async function paste(destDir: string): Promise<void> {
-  if (!canPaste.value) return
+  if (!isBiblioWriteTarget(destDir)) return
+  if (systemClipboardSupported) return pasteSystem(destDir)
+  if (!hasClipboardFiles.value) return
   const paths = [...biblioClipboard.paths]
   if (biblioClipboard.mode === 'copy') {
     showOpResult(await window.api.biblio.copy(props.project.path, paths, destDir))
@@ -162,6 +179,94 @@ async function paste(destDir: string): Promise<void> {
   if (!('error' in result)) clearBiblioClipboard()
   expandDir(destDir)
 }
+
+// Files from the system clipboard, put there by either tree, another project or another app. A
+// cut moves them, as the file manager that cut them expects.
+async function pasteSystem(destDir: string): Promise<void> {
+  const files = await refreshSystemFiles(props.project.path)
+  if (!files.paths.length) return
+  const move = files.mode === 'cut'
+  const fromBiblio = files.projectPaths.map((from) =>
+    from?.startsWith('biblio/') ? from.slice('biblio/'.length) : null
+  )
+  if (move) {
+    for (const from of fromBiblio) if (from) await flushDocsUnder(props.project, from)
+  }
+  const result = await window.api.biblio.import(
+    props.project.path,
+    files.paths,
+    destDir,
+    move ? 'move' : 'copy'
+  )
+  const done = showOpResult(result)
+  if (move) {
+    // The import reports the new paths in the order it was given the old ones.
+    done.forEach((to, index) => {
+      const from = fromBiblio[index]
+      if (from) retargetDocTabs(props.project, from, to)
+    })
+    if (!('error' in result)) await finishCut(files)
+  }
+  expandDir(destDir)
+}
+
+// Files dragged in from the desktop land only where a paste may: a scratchpad task or a toolbox
+// item. Elsewhere the drag is refused with the no-drop cursor.
+const dropPath = ref<string | null>(null)
+let hoverTimer: ReturnType<typeof setTimeout> | undefined
+let hoverDir: string | null = null
+const EXPAND_ON_HOVER_MS = 700
+
+function dropTargetOf(event: DragEvent): { dir: string; closedDir: string | null } | null {
+  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-biblio-path]')
+  const path = row?.dataset.biblioPath
+  if (!row || path === undefined) return null
+  const isDir = row.dataset.biblioType === 'dir'
+  const dir = isDir ? path : parentOf(path)
+  if (!isBiblioWriteTarget(dir)) return null
+  const closedDir = isDir && !biblioExpandedOf(props.project.id)[path] ? path : null
+  return { dir, closedDir }
+}
+
+function hoverOpen(dir: string | null): void {
+  if (dir === hoverDir) return
+  clearTimeout(hoverTimer)
+  hoverDir = dir
+  if (dir) hoverTimer = setTimeout(() => expandDir(dir), EXPAND_ON_HOVER_MS)
+}
+
+function endTreeDrag(): void {
+  dropPath.value = null
+  hoverOpen(null)
+}
+
+function onTreeDragOver(event: DragEvent): void {
+  if (!isOSFileDrag(event) || !event.dataTransfer) return
+  event.preventDefault()
+  const target = dropTargetOf(event)
+  event.dataTransfer.dropEffect = target ? 'copy' : 'none'
+  dropPath.value = target?.dir ?? null
+  hoverOpen(target?.closedDir ?? null)
+}
+
+function onTreeDragLeave(event: DragEvent): void {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+    endTreeDrag()
+  }
+}
+
+async function onTreeDrop(event: DragEvent): Promise<void> {
+  if (!isOSFileDrag(event)) return
+  event.preventDefault()
+  const target = dropTargetOf(event)
+  endTreeDrag()
+  const paths = target ? droppedPaths(event) : []
+  if (!target || !paths.length) return
+  showOpResult(await window.api.biblio.import(props.project.path, paths, target.dir, 'copy'))
+  expandDir(target.dir)
+}
+
+onBeforeUnmount(() => clearTimeout(hoverTimer))
 
 async function trash(path: string): Promise<void> {
   await flushDocsUnder(props.project, path)
@@ -179,6 +284,7 @@ async function copyText(text: string): Promise<void> {
 const menu = ref<{ x: number; y: number; node: BiblioNode } | null>(null)
 
 function openMenu(event: MouseEvent, node: BiblioNode): void {
+  void refreshSystemFiles()
   menu.value = { x: event.clientX, y: event.clientY, node }
 }
 
@@ -193,7 +299,12 @@ const menuItems = computed((): MenuItem[] => {
       { key: 'copy', label: 'Copy', icon: FILE_OP_ICONS.copy }
     )
   }
-  items.push({ key: 'paste', label: 'Paste', icon: FILE_OP_ICONS.paste, disabled: !canPaste.value })
+  items.push({
+    key: 'paste',
+    label: 'Paste',
+    icon: FILE_OP_ICONS.paste,
+    disabled: !hasClipboardFiles.value || !isBiblioWriteTarget(folderOf(node))
+  })
   if (!fixed)
     items.push({ key: 'trash', label: 'Delete', icon: FILE_OP_ICONS.trash, confirm: true })
   return items
@@ -204,9 +315,8 @@ function onMenuSelect(key: string): void {
   menu.value = null
   if (!node) return
   if (key === 'copyPath') void copyText(projectRelativePath(node.path))
-  else if (key === 'cut' || key === 'copy')
-    putOnBiblioClipboard(props.project.path, key, [node.path])
-  else if (key === 'paste') void paste(node.type === 'dir' ? node.path : parentOf(node.path))
+  else if (key === 'cut' || key === 'copy') void cutOrCopy(key, node.path)
+  else if (key === 'paste') void paste(folderOf(node))
   else if (key === 'trash') void trash(node.path)
   panel.value?.focus()
 }
@@ -374,7 +484,12 @@ async function submitCreate(): Promise<void> {
         opError
       }}</AppBanner>
 
-      <div class="tree-groups">
+      <div
+        class="tree-groups"
+        @dragover="onTreeDragOver"
+        @dragleave="onTreeDragLeave"
+        @drop="onTreeDrop"
+      >
         <template v-if="tree?.children?.length">
           <BiblioTreeItem
             v-for="child in search.result.value?.tree ?? tree.children"
@@ -387,6 +502,7 @@ async function submitCreate(): Promise<void> {
             :cursor-path="search.cursorPath.value"
             :no-match="search.result.value?.noMatch"
             :cut-paths="cutPaths"
+            :drop-path="dropPath"
             @select="selectFile"
             @toggle="search.toggle"
             @expand="expandDir"

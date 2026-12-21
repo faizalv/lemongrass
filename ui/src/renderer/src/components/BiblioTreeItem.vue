@@ -29,6 +29,8 @@ const props = defineProps<{
   noMatch?: Set<string> | null
   // Paths on the clipboard from Cut, shown muted until they are pasted.
   cutPaths?: string[]
+  // The folder a drag from the desktop would land in, outlined.
+  dropPath?: string | null
 }>()
 
 const ranges = computed((): MatchRange[] | undefined => props.matches?.get(props.node.path))
@@ -105,6 +107,8 @@ const isArchivableScratchpadTask = computed((): boolean => {
       cut: isCut
     }"
     :style="{ paddingLeft: `${depth * 14 + 10}px` }"
+    :data-biblio-path="node.path"
+    data-biblio-type="file"
     draggable="true"
     @click="emit('select', node.path)"
     @contextmenu.prevent.stop="emit('menu', $event, node)"
@@ -118,7 +122,14 @@ const isArchivableScratchpadTask = computed((): boolean => {
   <div
     v-else
     class="dir-row"
-    :class="{ 'archive-row': isArchive, 'search-cursor': isCursor, cut: isCut }"
+    :class="{
+      'archive-row': isArchive,
+      'search-cursor': isCursor,
+      cut: isCut,
+      'drop-target': !!dropPath && dropPath === node.path
+    }"
+    :data-biblio-path="node.path"
+    data-biblio-type="dir"
     :style="isArchive ? { marginLeft: `${depth * 14}px`, width: 'auto' } : undefined"
     @contextmenu.prevent.stop="emit('menu', $event, node)"
   >
@@ -189,6 +200,7 @@ const isArchivableScratchpadTask = computed((): boolean => {
       :cursor-path="cursorPath"
       :no-match="noMatch"
       :cut-paths="cutPaths"
+      :drop-path="dropPath"
       @select="(path) => emit('select', path)"
       @toggle="(path) => emit('toggle', path)"
       @expand="(path) => emit('expand', path)"
@@ -294,6 +306,13 @@ const isArchivableScratchpadTask = computed((): boolean => {
   align-items: center;
   width: 100%;
   min-width: 0;
+}
+
+/* The Files tree's drop outline (TreeRow), so a drop reads the same in both trees. */
+.dir-row.drop-target {
+  border-radius: var(--radius-md);
+  background: var(--color-amber-muted);
+  box-shadow: inset 0 0 0 1px var(--color-amber);
 }
 
 .tree-item-main {

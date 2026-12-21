@@ -17,8 +17,8 @@ import {
   writeFileSync,
   type Stats
 } from 'fs'
-import { lstat, opendir, readdir, stat } from 'fs/promises'
-import { basename, dirname, extname, join, relative, resolve, sep } from 'path'
+import { cp, lstat, opendir, readdir, rename, rm, stat } from 'fs/promises'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'path'
 import type { RunResult } from './gitRun'
 import { imageMimeOf, isTextImage, mediaKindOf, videoMimeOf } from '../preload/mediaKinds.ts'
 import type {
@@ -622,6 +622,80 @@ export function duplicateEntry(root: string, relPath: string): ProjectOpResult {
     })
     return target
   })
+}
+
+// An absolute path from outside the renderer's tree, such as one the system file manager put on
+// the clipboard. Only the folders above it are followed, so a symlink is taken as the link itself.
+function outsideEntry(path: unknown): string {
+  if (typeof path !== 'string' || path.includes('\0') || !isAbsolute(path)) {
+    throw new OpError('notFound')
+  }
+  const lexical = resolve(path)
+  let parent: string
+  try {
+    parent = realpathSync(dirname(lexical))
+  } catch {
+    throw new OpError('notFound')
+  }
+  const source = join(parent, basename(lexical))
+  if (!exists(source)) throw new OpError('notFound')
+  return source
+}
+
+async function importOne(
+  root: string,
+  path: unknown,
+  dest: string,
+  mode: 'copy' | 'move'
+): Promise<string> {
+  const source = outsideEntry(path)
+  if (isInsideOrSame(source, dest)) throw new OpError('intoItself')
+  if (mode === 'move' && dirname(source) === dest) return source
+  let name = basename(source)
+  if (mode === 'copy' && exists(join(dest, name))) {
+    name = copyName(name, (candidate) => exists(join(dest, candidate)))
+  }
+  const target = checkedName(dest, root, name)
+  const copyOptions = { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true }
+  if (mode === 'copy') {
+    await cp(source, target, copyOptions)
+    return target
+  }
+  if (exists(target)) throw new OpError('exists')
+  try {
+    await rename(source, target)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
+    await cp(source, target, copyOptions)
+    await rm(source, { recursive: true })
+  }
+  return target
+}
+
+// Brings files from anywhere on disk into a folder of the root: a drop from the desktop or a paste
+// from the system clipboard. Only the destination is confined, since the sources are paths the
+// user picked. It is async so a large copy never blocks the main process.
+export async function importEntries(
+  root: string,
+  paths: unknown[],
+  relDest: string,
+  mode: 'copy' | 'move'
+): Promise<ProjectOpsResult> {
+  let dest: string
+  try {
+    dest = parentDir(root, relDest)
+  } catch (error) {
+    return { error: errorCode(error), done: [] }
+  }
+  const done: string[] = []
+  for (const path of paths) {
+    try {
+      done.push(toRelative(root, await importOne(root, path, dest, mode)))
+    } catch (error) {
+      return { error: errorCode(error), done }
+    }
+  }
+  return { ok: true, paths: done }
 }
 
 // Resolves each path for an operation the caller performs itself, such as the trash.

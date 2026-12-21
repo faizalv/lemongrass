@@ -60,6 +60,9 @@ import type {
   ProjectListResult,
   ProjectOpResult,
   ProjectOpsResult,
+  FileClipboardFiles,
+  FileClipboardTree,
+  FileClipboardWriteResult,
   ProjectSearchResult,
   ProjectTextResult,
   ScratchpadImageResult,
@@ -355,6 +358,13 @@ interface Api {
     // Paths are biblio-relative. A category folder as a source is refused as protected.
     move: (projectPath: string, paths: string[], destDir: string) => Promise<BiblioOpsResult>
     copy: (projectPath: string, paths: string[], destDir: string) => Promise<BiblioOpsResult>
+    // Absolute paths from a desktop drop or the system clipboard, into a scratchpad task or toolbox item.
+    import: (
+      projectPath: string,
+      paths: string[],
+      destDir: string,
+      mode: 'copy' | 'move'
+    ) => Promise<BiblioOpsResult>
     trash: (projectPath: string, paths: string[]) => Promise<BiblioOpsResult>
     onChanged: (callback: (projectPath: string) => void) => () => void
   }
@@ -376,10 +386,28 @@ interface Api {
     rename: (projectPath: string, path: string, newName: string) => Promise<ProjectOpResult>
     move: (projectPath: string, paths: string[], destDir: string) => Promise<ProjectOpsResult>
     copy: (projectPath: string, paths: string[], destDir: string) => Promise<ProjectOpsResult>
+    // Absolute paths from a desktop drop or the system clipboard, from inside the project or not.
+    import: (
+      projectPath: string,
+      paths: string[],
+      destDir: string,
+      mode: 'copy' | 'move'
+    ) => Promise<ProjectOpsResult>
     duplicate: (projectPath: string, path: string) => Promise<ProjectOpResult>
     trash: (projectPath: string, paths: string[]) => Promise<ProjectOpsResult>
     reveal: (projectPath: string, path: string) => void
     onChanged: (callback: (change: ProjectFilesChange) => void) => () => void
+  }
+  // The system clipboard's file list, in the file manager's own format.
+  fileClipboard: {
+    write: (
+      projectPath: string,
+      tree: FileClipboardTree,
+      paths: string[],
+      mode: 'copy' | 'cut'
+    ) => Promise<FileClipboardWriteResult>
+    read: (projectPath: string) => Promise<FileClipboardFiles>
+    clearCut: (paths: string[]) => Promise<void>
   }
   git: {
     status: (projectPath: string) => Promise<GitStatus>

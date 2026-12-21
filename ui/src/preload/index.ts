@@ -61,6 +61,9 @@ import type {
   ProjectListResult,
   ProjectOpResult,
   ProjectOpsResult,
+  FileClipboardFiles,
+  FileClipboardTree,
+  FileClipboardWriteResult,
   ProjectSearchResult,
   ProjectTextResult,
   ScratchpadImageResult,
@@ -367,6 +370,13 @@ const biblio = {
     ipcRenderer.invoke('biblio:move', projectPath, paths, destDir),
   copy: (projectPath: string, paths: string[], destDir: string): Promise<BiblioOpsResult> =>
     ipcRenderer.invoke('biblio:copy', projectPath, paths, destDir),
+  import: (
+    projectPath: string,
+    paths: string[],
+    destDir: string,
+    mode: 'copy' | 'move'
+  ): Promise<BiblioOpsResult> =>
+    ipcRenderer.invoke('biblio:import', projectPath, paths, destDir, mode),
   trash: (projectPath: string, paths: string[]): Promise<BiblioOpsResult> =>
     ipcRenderer.invoke('biblio:trash', projectPath, paths),
   onChanged: (callback: (projectPath: string) => void): (() => void) => {
@@ -378,6 +388,19 @@ const biblio = {
 }
 
 // Project files for the sidebar explorer; every path is project-relative with '/' separators.
+const fileClipboard = {
+  write: (
+    projectPath: string,
+    tree: FileClipboardTree,
+    paths: string[],
+    mode: 'copy' | 'cut'
+  ): Promise<FileClipboardWriteResult> =>
+    ipcRenderer.invoke('fileClipboard:write', projectPath, tree, paths, mode),
+  read: (projectPath: string): Promise<FileClipboardFiles> =>
+    ipcRenderer.invoke('fileClipboard:read', projectPath),
+  clearCut: (paths: string[]): Promise<void> => ipcRenderer.invoke('fileClipboard:clearCut', paths)
+}
+
 const projectFiles = {
   list: (projectPath: string, dir: string): Promise<ProjectListResult> =>
     ipcRenderer.invoke('projectFiles:list', projectPath, dir),
@@ -405,6 +428,13 @@ const projectFiles = {
     ipcRenderer.invoke('projectFiles:move', projectPath, paths, destDir),
   copy: (projectPath: string, paths: string[], destDir: string): Promise<ProjectOpsResult> =>
     ipcRenderer.invoke('projectFiles:copy', projectPath, paths, destDir),
+  import: (
+    projectPath: string,
+    paths: string[],
+    destDir: string,
+    mode: 'copy' | 'move'
+  ): Promise<ProjectOpsResult> =>
+    ipcRenderer.invoke('projectFiles:import', projectPath, paths, destDir, mode),
   duplicate: (projectPath: string, path: string): Promise<ProjectOpResult> =>
     ipcRenderer.invoke('projectFiles:duplicate', projectPath, path),
   trash: (projectPath: string, paths: string[]): Promise<ProjectOpsResult> =>
@@ -1112,6 +1142,7 @@ const api = {
   tabSessions,
   biblio,
   projectFiles,
+  fileClipboard,
   git,
   review,
   conflictAgent,

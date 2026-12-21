@@ -28,7 +28,15 @@ import type { WhiteboardMoveResult } from '../preload/whiteboardRows'
 import { moveWhiteboardRowIn } from './whiteboardFile'
 import { isBiblioFixed } from './biblioGuard'
 import { listBiblioMedia } from './biblioMedia'
-import { copyEntries, moveEntries, resolveEntries, toRelative } from './projectFilesCore'
+import {
+  copyEntries,
+  importEntries,
+  isConfined,
+  moveEntries,
+  resolveEntries,
+  toRelative
+} from './projectFilesCore'
+import { isBiblioWriteTarget } from '../preload/biblioWriteTarget'
 import { imageMimeOf, isTextImage, videoMimeOf } from '../preload/mediaKinds'
 import { mediaResponse } from './mediaFile'
 import type { BiblioOpsResult, MediaItem } from '../preload/types'
@@ -619,6 +627,7 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
   ipcMain.handle(
     'biblio:move',
     (_event, projectPath: string, paths: string[], destDir: string): BiblioOpsResult => {
+      if (!isBiblioWriteTarget(destDir)) return { error: 'notWritable', done: [] }
       const checked = checkOps(projectPath, paths, destDir)
       return 'root' in checked ? moveEntries(checked.root, paths, destDir) : checked
     }
@@ -627,8 +636,39 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
   ipcMain.handle(
     'biblio:copy',
     (_event, projectPath: string, paths: string[], destDir: string): BiblioOpsResult => {
+      if (!isBiblioWriteTarget(destDir)) return { error: 'notWritable', done: [] }
       const checked = checkOps(projectPath, paths, destDir)
       return 'root' in checked ? copyEntries(checked.root, paths, destDir) : checked
+    }
+  )
+
+  // Absolute paths from a desktop drop or the system clipboard. A move may take an entry out of
+  // this biblio, so the category folders and index files stay protected as sources too.
+  ipcMain.handle(
+    'biblio:import',
+    async (
+      _event,
+      projectPath: string,
+      paths: string[],
+      destDir: string,
+      mode: 'copy' | 'move'
+    ): Promise<BiblioOpsResult> => {
+      if (!isBiblioWriteTarget(destDir)) return { error: 'notWritable', done: [] }
+      if (mode !== 'copy' && mode !== 'move') return { error: 'failed', done: [] }
+      const checked = checkOps(projectPath, [], destDir)
+      if (!('root' in checked)) return checked
+      if (!Array.isArray(paths)) return { error: 'notFound', done: [] }
+      const root = checked.root
+      if (mode === 'move') {
+        for (const path of paths) {
+          if (typeof path !== 'string') continue
+          const absolute = resolve(path)
+          if (isConfined(root, absolute) && isBiblioFixed(toRelative(root, absolute))) {
+            return { error: 'protected', done: [] }
+          }
+        }
+      }
+      return importEntries(root, paths, destDir, mode)
     }
   )
 

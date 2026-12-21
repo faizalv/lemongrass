@@ -3,6 +3,7 @@
 
 import { ipcMain, net, protocol, shell, WebContents } from 'electron'
 import { realpathSync, watch, type FSWatcher } from 'fs'
+import { resolve } from 'path'
 import { pathToFileURL } from 'url'
 import { readEnv, run } from './gitRun'
 import { grepProject } from './projectGrep'
@@ -13,6 +14,8 @@ import {
   duplicateEntry,
   existingFiles,
   imagePath,
+  importEntries,
+  isConfined,
   listDir,
   listProjectMedia,
   mediaPath,
@@ -284,6 +287,33 @@ export function registerProjectFileHandlers(getSender: () => WebContents | undef
       const root = realRoot(projectPath)
       if (!root || !Array.isArray(paths)) return { ...noRoot, done: [] }
       return copyEntries(root, paths, destDir)
+    }
+  )
+
+  // Absolute paths from a desktop drop or the system clipboard, from inside the project or not.
+  ipcMain.handle(
+    'projectFiles:import',
+    async (
+      _event,
+      projectPath: string,
+      paths: string[],
+      destDir: string,
+      mode: 'copy' | 'move'
+    ): Promise<ProjectOpsResult> => {
+      const root = realRoot(projectPath)
+      if (!root || !Array.isArray(paths)) return { ...noRoot, done: [] }
+      if (mode !== 'copy' && mode !== 'move') return { error: 'failed', done: [] }
+      if (mode === 'move') {
+        const inside = paths
+          .filter((path): path is string => typeof path === 'string')
+          .map((path) => resolve(path))
+          .filter((path) => path !== root && isConfined(root, path))
+        releaseWatches(
+          projectPath,
+          inside.map((path) => toRelative(root, path))
+        )
+      }
+      return importEntries(root, paths, destDir, mode)
     }
   )
 

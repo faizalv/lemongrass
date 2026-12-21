@@ -168,8 +168,27 @@ export type ProjectOpsResult =
   { ok: true; paths: string[] } | { error: ProjectOpError; done: string[] }
 
 // protected: the operation named one of biblio's category folders, which stay in place.
+// notWritable: the destination is not a live scratchpad task or a toolbox item folder.
 export type BiblioOpsResult =
-  { ok: true; paths: string[] } | { error: ProjectOpError | 'protected'; done: string[] }
+  | { ok: true; paths: string[] }
+  | { error: ProjectOpError | 'protected' | 'notWritable'; done: string[] }
+
+// Which tree a clipboard write names its paths from: the project root or its biblio/.
+export type FileClipboardTree = 'project' | 'biblio'
+
+// Files on the system clipboard as absolute paths. projectPaths[i] is paths[i] relative to the
+// project, biblio/ included, or null when it lies outside the project. cutKnown is false when the
+// format cannot say cut (macOS, the URI list), so a cut lemongrass wrote is known by its paths.
+export interface FileClipboardFiles {
+  mode: 'copy' | 'cut'
+  paths: string[]
+  cutKnown: boolean
+  projectPaths: (string | null)[]
+}
+
+// unsupported: this platform has no file clipboard here, and the in-app clipboard is used.
+export type FileClipboardWriteResult =
+  { ok: true; paths: string[] } | { error: ProjectOpError | 'unsupported' }
 
 export interface ProjectFilesChange {
   projectPath: string

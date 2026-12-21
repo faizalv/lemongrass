@@ -4,58 +4,80 @@
 import { reactive } from 'vue'
 import type { GitFileGroup, ProjectOpError } from '../../preload/types'
 
-// What Cut or Copy put aside, for Paste. It lives in the renderer only and belongs to one project.
-export const explorerClipboard = reactive<{
+// What Cut or Copy put aside, for one project. Where the system file clipboard is built
+// (systemFileClipboard.ts) Paste reads that instead, and this only marks cut rows, with absolute
+// holding the paths written there; elsewhere it is the whole clipboard, kept in the renderer.
+export interface TreeClipboard {
   projectPath: string | null
   mode: 'cut' | 'copy'
   paths: string[]
-}>({ projectPath: null, mode: 'copy', paths: [] })
+  absolute: string[]
+}
 
-export function putOnClipboard(projectPath: string, mode: 'cut' | 'copy', paths: string[]): void {
+export const explorerClipboard = reactive<TreeClipboard>({
+  projectPath: null,
+  mode: 'copy',
+  paths: [],
+  absolute: []
+})
+
+export function putOnClipboard(
+  projectPath: string,
+  mode: 'cut' | 'copy',
+  paths: string[],
+  absolute: string[] = []
+): void {
   explorerClipboard.projectPath = projectPath
   explorerClipboard.mode = mode
   explorerClipboard.paths = paths
+  explorerClipboard.absolute = absolute
 }
 
 export function clearClipboard(): void {
   explorerClipboard.projectPath = null
   explorerClipboard.paths = []
+  explorerClipboard.absolute = []
 }
 
-// The Biblio tree's own clipboard: its paths are biblio-relative, so they never paste into the
-// Files tree or the other way round.
-export const biblioClipboard = reactive<{
-  projectPath: string | null
-  mode: 'cut' | 'copy'
-  paths: string[]
-}>({ projectPath: null, mode: 'copy', paths: [] })
+// The Biblio tree's own: its paths are biblio-relative, so without the system clipboard they
+// never paste into the Files tree or the other way round.
+export const biblioClipboard = reactive<TreeClipboard>({
+  projectPath: null,
+  mode: 'copy',
+  paths: [],
+  absolute: []
+})
 
 export function putOnBiblioClipboard(
   projectPath: string,
   mode: 'cut' | 'copy',
-  paths: string[]
+  paths: string[],
+  absolute: string[] = []
 ): void {
   biblioClipboard.projectPath = projectPath
   biblioClipboard.mode = mode
   biblioClipboard.paths = paths
+  biblioClipboard.absolute = absolute
 }
 
 export function clearBiblioClipboard(): void {
   biblioClipboard.projectPath = null
   biblioClipboard.paths = []
+  biblioClipboard.absolute = []
 }
 
-const OP_ERRORS: Record<ProjectOpError | 'protected', string> = {
+const OP_ERRORS: Record<ProjectOpError | 'protected' | 'notWritable', string> = {
   exists: 'A file or folder with that name is already there.',
   notFound: 'That file or folder no longer exists.',
   outside: 'That path is outside the project.',
   invalidName: 'That name cannot be used here.',
   intoItself: 'A folder cannot go into itself.',
   failed: 'The file operation failed.',
-  protected: 'The biblio category folders stay where they are.'
+  protected: 'The biblio category folders stay where they are.',
+  notWritable: 'Files go only into a scratchpad task or a toolbox item.'
 }
 
-export function opErrorText(error: ProjectOpError | 'protected'): string {
+export function opErrorText(error: ProjectOpError | 'protected' | 'notWritable'): string {
   return OP_ERRORS[error]
 }
 

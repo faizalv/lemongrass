@@ -25,6 +25,7 @@ import {
   duplicateEntry,
   existingFiles,
   imagePath,
+  importEntries,
   listProjectMedia,
   mediaPath,
   isSubsequence,
@@ -303,4 +304,57 @@ test('listProjectMedia lists images and videos in one folder and skips escapes',
   assert.equal(listProjectMedia(root, 'biblio/scratchpad/t'), null)
   assert.equal(listProjectMedia(root, '../'), null)
   assert.equal(listProjectMedia(root, 'assets/img10.png'), null)
+})
+
+test('import copies and moves paths from outside the root into a confined folder', async () => {
+  const root = project({ 'docs/a.txt': 'old', 'src/x.ts': 'x' })
+  const outside = project({ 'a.txt': 'new', 'kit/inner.txt': 'i', 'b.txt': 'b', 'cut.txt': 'c' })
+
+  assert.deepEqual(await importEntries(root, [join(outside, 'a.txt')], 'docs', 'copy'), {
+    ok: true,
+    paths: ['docs/a copy.txt']
+  })
+  assert.equal(readFileSync(join(root, 'docs', 'a copy.txt'), 'utf-8'), 'new')
+  assert.equal(readFileSync(join(outside, 'a.txt'), 'utf-8'), 'new')
+
+  assert.deepEqual(await importEntries(root, [join(outside, 'kit')], '', 'copy'), {
+    ok: true,
+    paths: ['kit']
+  })
+  assert.ok(existsSync(join(root, 'kit', 'inner.txt')))
+
+  assert.deepEqual(await importEntries(root, [join(outside, 'cut.txt')], 'docs', 'move'), {
+    ok: true,
+    paths: ['docs/cut.txt']
+  })
+  assert.ok(!existsSync(join(outside, 'cut.txt')))
+  assert.deepEqual(await importEntries(root, [join(outside, 'a.txt')], 'docs', 'move'), {
+    error: 'exists',
+    done: []
+  })
+
+  assert.deepEqual(
+    await importEntries(root, [join(outside, 'b.txt'), join(outside, 'gone.txt')], 'src', 'copy'),
+    { error: 'notFound', done: ['src/b.txt'] }
+  )
+  assert.deepEqual(await importEntries(root, ['relative.txt'], 'src', 'copy'), {
+    error: 'notFound',
+    done: []
+  })
+  assert.deepEqual(await importEntries(root, [scratch], 'src', 'copy'), {
+    error: 'intoItself',
+    done: []
+  })
+  assert.deepEqual(await importEntries(root, [join(outside, 'b.txt')], '../', 'copy'), {
+    error: 'outside',
+    done: []
+  })
+  assert.deepEqual(await importEntries(root, [join(outside, 'b.txt')], 'nope', 'copy'), {
+    error: 'notFound',
+    done: []
+  })
+  assert.deepEqual(await importEntries(root, [join(root, 'src', 'x.ts')], 'src', 'move'), {
+    ok: true,
+    paths: ['src/x.ts']
+  })
 })

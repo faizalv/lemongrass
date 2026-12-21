@@ -37,3 +37,32 @@ test('entries inside the categories are not protected', () => {
   ])
     assert.equal(isBiblioFixed(path), false, path)
 })
+
+test('pastes and drops write only into a live scratchpad task or a toolbox item', async () => {
+  const { isBiblioWriteTarget } = await import('../preload/biblioWriteTarget.ts')
+  for (const dir of [
+    'scratchpad/task',
+    'scratchpad/task/images',
+    'scratchpad/task/',
+    'toolbox/item',
+    'toolbox/item/sub'
+  ]) {
+    assert.equal(isBiblioWriteTarget(dir), true, dir)
+  }
+  for (const dir of [
+    '',
+    'scratchpad',
+    'scratchpad/archive',
+    'scratchpad/archive/old-task',
+    'toolbox',
+    'books',
+    'books/vision',
+    'laws',
+    'handover',
+    'scratchpad/task/../../books',
+    'scratchpad/./task',
+    'threads/x'
+  ]) {
+    assert.equal(isBiblioWriteTarget(dir), false, dir)
+  }
+})

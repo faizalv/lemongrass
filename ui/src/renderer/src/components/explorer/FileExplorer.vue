@@ -39,8 +39,7 @@ import {
   explorerClipboard,
   formatSize,
   gitMarksByPath,
-  opErrorText,
-  putOnClipboard
+  opErrorText
 } from '../../explorerOps'
 import {
   setDensity,
@@ -51,7 +50,21 @@ import {
 import { useTreeSearch } from '../../useTreeSearch'
 import { FILE_OP_ICONS } from '../../fileOpIcons'
 import { setPathDrag } from '../../pathDrag'
-import { activeFilePath, openProjectFile, retargetFileTabs, type ProjectRef } from '../../workspace'
+import {
+  activeFilePath,
+  flushDocsUnder,
+  openProjectFile,
+  retargetFileTabs,
+  type ProjectRef
+} from '../../workspace'
+import {
+  finishCut,
+  putTreeFiles,
+  refreshSystemFiles,
+  systemClipboardSupported,
+  systemFiles
+} from '../../systemFileClipboard'
+import { droppedPaths, isOSFileDrag } from '../../osFileDrop'
 import type { SearchNode, SearchRow } from '../../treeSearch'
 import type { IconShape } from '../../tabKinds'
 import type { GitFileGroup, ProjectEntry, ProjectOpError } from '../../../../preload/types'
@@ -306,15 +319,19 @@ function onDraftBlur(): void {
   void commitDraft()
 }
 
-function cutOrCopy(mode: 'cut' | 'copy', entry: ProjectEntry): void {
-  putOnClipboard(props.project.path, mode, [entry.path])
+async function cutOrCopy(mode: 'cut' | 'copy', entry: ProjectEntry): Promise<void> {
+  const error = await putTreeFiles(props.project.path, 'project', mode, [entry.path])
+  if (error) showError(error)
 }
 
-const canPaste = computed(
-  () => explorerClipboard.projectPath === props.project.path && explorerClipboard.paths.length > 0
+const canPaste = computed(() =>
+  systemClipboardSupported
+    ? systemFiles.paths.length > 0
+    : explorerClipboard.projectPath === props.project.path && explorerClipboard.paths.length > 0
 )
 
 async function paste(destDir: string): Promise<void> {
+  if (systemClipboardSupported) return pasteSystem(destDir)
   if (!canPaste.value) return
   const paths = [...explorerClipboard.paths]
   if (explorerClipboard.mode === 'cut') {
@@ -331,6 +348,41 @@ async function paste(destDir: string): Promise<void> {
   if ('error' in result) showError(result.error)
   const done = 'error' in result ? result.done : result.paths
   if (done.length) await revealPath(props.project, done[0])
+}
+
+// Files from the system clipboard, put there by either tree, another project or another app. A
+// cut moves them, as the file manager that cut them expects.
+async function pasteSystem(destDir: string): Promise<void> {
+  const files = await refreshSystemFiles(props.project.path)
+  if (!files.paths.length) return
+  const move = files.mode === 'cut'
+  if (move) {
+    for (const from of files.projectPaths) {
+      if (from?.startsWith('biblio/')) await flushDocsUnder(props.project, from.slice(7))
+    }
+  }
+  const result = await importInto(files.paths, destDir, move ? 'move' : 'copy')
+  if (move) {
+    // The import reports the new paths in the order it was given the old ones.
+    result.done.forEach((to, index) => {
+      const from = files.projectPaths[index]
+      if (from && !from.startsWith('biblio/')) retargetFileTabs(props.project, from, to)
+    })
+    if (result.ok) await finishCut(files)
+  }
+}
+
+async function importInto(
+  paths: string[],
+  destDir: string,
+  mode: 'copy' | 'move'
+): Promise<{ ok: boolean; done: string[] }> {
+  const result = await window.api.projectFiles.import(props.project.path, paths, destDir, mode)
+  const done = 'error' in result ? result.done : result.paths
+  if ('error' in result) showError(result.error)
+  if (destDir !== '') await expandDir(props.project, destDir)
+  if (done.length) await revealPath(props.project, done[0])
+  return { ok: !('error' in result), done }
 }
 
 async function duplicate(entry: ProjectEntry): Promise<void> {
@@ -367,6 +419,7 @@ async function copyText(text: string): Promise<void> {
 const menu = ref<{ x: number; y: number; entry: ProjectEntry | null } | null>(null)
 
 function openMenu(event: MouseEvent, entry: ProjectEntry | null): void {
+  void refreshSystemFiles()
   if (entry) select(entry.path)
   menu.value = { x: event.clientX, y: event.clientY, entry }
 }
@@ -406,7 +459,7 @@ function onMenuSelect(key: string): void {
   else if (key === 'newFolder') void startCreate('dir', entry)
   else if (key === 'rename' && entry) startRename(entry)
   else if (key === 'duplicate' && entry) void duplicate(entry)
-  else if ((key === 'cut' || key === 'copy') && entry) cutOrCopy(key, entry)
+  else if ((key === 'cut' || key === 'copy') && entry) void cutOrCopy(key, entry)
   else if (key === 'paste') void paste(targetDir(entry))
   else if (key === 'copyPath') void copyText(absolutePath(path))
   else if (key === 'copyRelative') void copyText(path)
@@ -453,7 +506,14 @@ function canDrop(dest: string, copy: boolean): boolean {
   return copy || parentOf(source) !== dest
 }
 
+// Files dragged in from the desktop: always a copy, into any folder.
+const osDrag = ref(false)
+
 function onDragOver(event: DragEvent, entry: ProjectEntry | null): void {
+  if (isOSFileDrag(event)) {
+    onOSDragOver(event, entry)
+    return
+  }
   if (!event.dataTransfer?.types.includes(DRAG_MIME)) return
   event.stopPropagation()
   const dest = targetDir(entry)
@@ -464,7 +524,20 @@ function onDragOver(event: DragEvent, entry: ProjectEntry | null): void {
   event.preventDefault()
   event.dataTransfer.dropEffect = event.altKey ? 'copy' : 'move'
   dropDir.value = dest
-  // Holding over a closed folder opens it, so a drop can reach a folder deeper in the tree.
+  openOnHover(entry)
+}
+
+function onOSDragOver(event: DragEvent, entry: ProjectEntry | null): void {
+  event.stopPropagation()
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  osDrag.value = true
+  dropDir.value = targetDir(entry)
+  openOnHover(entry)
+}
+
+// Holding over a closed folder opens it, so a drop can reach a folder deeper in the tree.
+function openOnHover(entry: ProjectEntry | null): void {
   const closed = entry?.type === 'dir' && !state.value.expanded[entry.path] ? entry.path : null
   if (closed !== hoverDir) {
     clearTimeout(hoverTimer)
@@ -476,12 +549,22 @@ function onDragOver(event: DragEvent, entry: ProjectEntry | null): void {
 
 function endDrag(): void {
   dragPath.value = null
+  osDrag.value = false
   dropDir.value = null
   hoverDir = null
   clearTimeout(hoverTimer)
 }
 
 async function onDrop(event: DragEvent, entry: ProjectEntry | null): Promise<void> {
+  if (isOSFileDrag(event)) {
+    event.preventDefault()
+    event.stopPropagation()
+    const dest = targetDir(entry)
+    const paths = droppedPaths(event)
+    endDrag()
+    if (paths.length) await importInto(paths, dest, 'copy')
+    return
+  }
   const source = event.dataTransfer?.getData(DRAG_MIME)
   if (!source) return
   event.preventDefault()
@@ -507,6 +590,7 @@ async function onDrop(event: DragEvent, entry: ProjectEntry | null): Promise<voi
 function onScrollDragLeave(event: DragEvent): void {
   if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
     dropDir.value = null
+    osDrag.value = false
   }
 }
 
@@ -580,8 +664,8 @@ function onKeydown(event: KeyboardEvent): void {
     else if (parentOf(entry.path) !== '') select(parentOf(entry.path))
   } else if (event.key === 'Enter' && entry) activate(entry)
   else if (event.key === 'F2' && entry) startRename(entry)
-  else if (mod && event.key.toLowerCase() === 'c' && entry) cutOrCopy('copy', entry)
-  else if (mod && event.key.toLowerCase() === 'x' && entry) cutOrCopy('cut', entry)
+  else if (mod && event.key.toLowerCase() === 'c' && entry) void cutOrCopy('copy', entry)
+  else if (mod && event.key.toLowerCase() === 'x' && entry) void cutOrCopy('cut', entry)
   else if (mod && event.key.toLowerCase() === 'v') void paste(targetDir(entry))
   else handled = false
   if (handled) {
@@ -640,7 +724,7 @@ function rowKey(row: Row): string {
 
     <div
       class="explorer-scroll"
-      :class="{ 'drop-root': dropDir === '' && dragPath !== null }"
+      :class="{ 'drop-root': dropDir === '' && (dragPath !== null || osDrag) }"
       @contextmenu.prevent="openMenu($event, null)"
       @dragover="onDragOver($event, null)"
       @dragleave="onScrollDragLeave"
