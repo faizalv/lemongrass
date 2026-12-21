@@ -81,10 +81,10 @@ function stringPaths(value: unknown, absolute: (path: string) => boolean): strin
 
 // macOS: JavaScript for Automation through osascript, since Electron's clipboard writes one item
 // and Finder takes several files only as several file URL items. Each file is its own
-// NSPasteboardItem holding its URL string, so the data is on the pasteboard before osascript
-// exits; NSURLs written as objects kept only the first item once the writing process was gone.
-// The bridge returns counts as strings, hence Number(). Finder has no
-// cut for files, so nothing marks one. The paths arrive as arguments, never inside the script text.
+// NSPasteboardItem holding its URL string. Several items written this way sometimes keep only the
+// first once osascript exits, which the trees never meet since they write one row per Copy or Cut.
+// The bridge returns counts as strings, hence Number(). Finder has no cut for files, so nothing
+// marks one. The paths arrive as arguments, never inside the script text.
 export const MAC_WRITE_SCRIPT = `ObjC.import('AppKit')
 function run(argv) {
   const items = $.NSMutableArray.array

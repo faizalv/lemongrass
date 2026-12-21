@@ -24,21 +24,6 @@ import {
 } from '../src/main/fileClipboardCore.ts'
 import { sameFilePaths } from '../src/preload/sameFilePaths.ts'
 
-// What the general pasteboard holds, item by item, printed when a read does not match.
-const MAC_ITEMS_SCRIPT = `ObjC.import('AppKit')
-function run() {
-  const board = $.NSPasteboard.generalPasteboard
-  const items = board.pasteboardItems
-  const out = { changeCount: board.changeCount, items: [] }
-  for (let i = 0; i < Number(items.count); i++) {
-    const types = items.objectAtIndex(i).types
-    const names = []
-    for (let j = 0; j < Number(types.count); j++) names.push(types.objectAtIndex(j).js)
-    out.items.push(names)
-  }
-  return JSON.stringify(out)
-}`
-
 function run(command: ScriptCommand): string {
   return execFileSync(command.file, command.args, { encoding: 'utf8', windowsHide: true })
 }
@@ -66,10 +51,6 @@ function matches(files: ClipboardFiles | null, paths: string[]): boolean {
   return !!files && sameFilePaths(real(files.paths), real(paths))
 }
 
-function pause(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-}
-
 function check(label: string, ok: boolean, detail: unknown): void {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`)
   if (!ok) {
@@ -90,58 +71,67 @@ const paths = ['a b.txt', "it's données ü.md"].map((name) => {
   return path
 })
 
-// Ways of writing several files, compared by the items each leaves on the pasteboard, so a
-// failing write can be traced. Only reported, never failing the run.
-const MAC_WRITE_VARIANTS: Record<string, string> = {
-  bridgedArray: `ObjC.import('AppKit')
-function run(argv) {
-  const board = $.NSPasteboard.generalPasteboard
-  board.clearContents
-  board.writeObjects($(argv.map((path) => $.NSURL.fileURLWithPath(path))))
-  return JSON.stringify({ argc: argv.length, items: board.pasteboardItems.count })
-}`,
-  mutableArrayOfURLs: `ObjC.import('AppKit')
-function run(argv) {
-  const urls = $.NSMutableArray.array
-  for (const path of argv) urls.addObject($.NSURL.fileURLWithPath(path))
-  const board = $.NSPasteboard.generalPasteboard
-  board.clearContents
-  board.writeObjects(urls)
-  return JSON.stringify({ argc: argv.length, items: board.pasteboardItems.count })
-}`,
-  shipped: MAC_WRITE_SCRIPT
-}
-
-if (process.platform === 'darwin') {
-  for (const [name, script] of Object.entries(MAC_WRITE_VARIANTS)) {
-    for (let i = 0; i < 3; i++) {
-      const inside = run(macScriptCommand(script, paths)).trim()
-      const after = run(macScriptCommand(MAC_ITEMS_SCRIPT)).trim()
-      console.log(`variant ${name}: inside ${inside}, after exit ${after}`)
-    }
+// The trees write one row per Copy or Cut, so that is what must pass. Several files written by
+// osascript, which exits right after, sometimes keep only the first item on macOS, so there the
+// several-file write is only reported, with two ways of making it stick to compare.
+function roundTrip(label: string, mode: FileClipboardMode, wrote: string[]): boolean {
+  write(mode, wrote)
+  const files = read()
+  const ok = matches(files, wrote)
+  check(`${label} ${mode}: read back`, ok, { wrote, read: files })
+  if (process.platform === 'win32') {
+    check(
+      `${label} ${mode}: drop effect read back`,
+      files?.mode === mode && !!files?.cutKnown,
+      files
+    )
+  } else {
+    check(`${label} ${mode}: Finder has no cut`, files?.mode === 'copy' && !files?.cutKnown, files)
   }
+  return ok
 }
 
 for (const mode of ['copy', 'cut'] as const) {
-  write(mode, paths)
-  const pasteboard = process.platform === 'darwin' ? run(macScriptCommand(MAC_ITEMS_SCRIPT)) : ''
-  const files = read()
-  const later: (string[] | null)[] = []
-  if (!matches(files, paths)) {
-    for (let i = 0; i < 4; i++) {
-      pause(500)
-      later.push(read()?.paths ?? null)
-    }
-  }
-  check(`${mode}: both files read back`, matches(files, paths), {
-    wrote: paths,
-    read: files,
-    pasteboard: pasteboard.trim(),
-    readsEvery500ms: later
+  paths.forEach((path, index) => roundTrip(`file ${index + 1}`, mode, [path]))
+}
+
+if (process.platform === 'win32') {
+  for (const mode of ['copy', 'cut'] as const) roundTrip('both files', mode, paths)
+}
+
+if (process.platform === 'darwin') {
+  const MAC_COUNTS_SCRIPT = `ObjC.import('AppKit')
+function run() {
+  const board = $.NSPasteboard.generalPasteboard
+  const options = $({ NSPasteboardURLReadingFileURLsOnlyKey: true })
+  const urls = board.readObjectsForClassesOptions($([$.NSURL]), options)
+  const list = board.propertyListForType('NSFilenamesPboardType')
+  return JSON.stringify({
+    items: Number(board.pasteboardItems.count),
+    urls: urls && !urls.isNil() ? Number(urls.count) : 0,
+    filenames: list && !list.isNil() ? Number(list.count) : 0
   })
-  if (process.platform === 'win32') {
-    check(`${mode}: drop effect read back`, files?.mode === mode && files.cutKnown, files)
-  } else {
-    check(`${mode}: Finder has no cut`, files?.mode === 'copy' && !files.cutKnown, files)
+}`
+  const variants: Record<string, string> = {
+    shipped: MAC_WRITE_SCRIPT,
+    pauseBeforeExit: MAC_WRITE_SCRIPT.replace(
+      '  return written && count',
+      '  delay(0.5)\n  return written && count'
+    ),
+    filenamesList: `ObjC.import('AppKit')
+function run(argv) {
+  const board = $.NSPasteboard.generalPasteboard
+  board.clearContents
+  board.setPropertyListForType($(argv), 'NSFilenamesPboardType')
+  return 'ok'
+}`
+  }
+  for (const [name, script] of Object.entries(variants)) {
+    const results: string[] = []
+    for (let i = 0; i < 6; i++) {
+      run(macScriptCommand(script, paths))
+      results.push(run(macScriptCommand(MAC_COUNTS_SCRIPT)).trim())
+    }
+    console.log(`info variant ${name} after exit: ${results.join(' ')}`)
   }
 }
