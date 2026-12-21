@@ -90,6 +90,36 @@ const paths = ['a b.txt', "it's données ü.md"].map((name) => {
   return path
 })
 
+// Ways of writing several files, compared by the items each leaves on the pasteboard, so a
+// failing write can be traced. Only reported, never failing the run.
+const MAC_WRITE_VARIANTS: Record<string, string> = {
+  bridgedArray: `ObjC.import('AppKit')
+function run(argv) {
+  const board = $.NSPasteboard.generalPasteboard
+  board.clearContents
+  board.writeObjects($(argv.map((path) => $.NSURL.fileURLWithPath(path))))
+  return JSON.stringify({ argc: argv.length, items: board.pasteboardItems.count })
+}`,
+  mutableArrayOfURLs: `ObjC.import('AppKit')
+function run(argv) {
+  const urls = $.NSMutableArray.array
+  for (const path of argv) urls.addObject($.NSURL.fileURLWithPath(path))
+  const board = $.NSPasteboard.generalPasteboard
+  board.clearContents
+  board.writeObjects(urls)
+  return JSON.stringify({ argc: argv.length, items: board.pasteboardItems.count })
+}`,
+  shipped: MAC_WRITE_SCRIPT
+}
+
+if (process.platform === 'darwin') {
+  for (const [name, script] of Object.entries(MAC_WRITE_VARIANTS)) {
+    for (let i = 0; i < 3; i++) {
+      console.log(`variant ${name}: ${run(macScriptCommand(script, paths)).trim()}`)
+    }
+  }
+}
+
 for (const mode of ['copy', 'cut'] as const) {
   write(mode, paths)
   const pasteboard = process.platform === 'darwin' ? run(macScriptCommand(MAC_ITEMS_SCRIPT)) : ''
