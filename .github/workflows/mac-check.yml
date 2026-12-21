@@ -1,7 +1,8 @@
-# Checks lemongrass on a real Mac in two jobs: the Go tests on darwin, and the arm64 and x64 dmgs built exactly as the
-# release's mac job builds them (release.yml), with their arch, signature and bundle checks and a smoke run of the arm64
-# app (ui/smoke/packaged.mjs), whose screenshot and logs are kept as an artifact. Runs on pushes to ci/** branches and
-# on Run workflow, never on main, so a Mac change is tried on a ci/ branch before it merges.
+# Checks lemongrass on a real Mac in three jobs: the Go tests on darwin, the sidebar trees' file clipboard round trip,
+# and the arm64 and x64 dmgs built exactly as the release's mac job builds them (release.yml), with their arch,
+# signature and bundle checks and a smoke run of the arm64 app (ui/smoke/packaged.mjs), whose screenshot and logs are
+# kept as an artifact. Runs on pushes to ci/** branches and on Run workflow, never on main, so a Mac change is tried on
+# a ci/ branch before it merges.
 name: Mac check
 
 on:
@@ -35,6 +36,22 @@ jobs:
         env:
           TMPDIR: /tmp
         run: go test ./...
+
+  # The trees' Copy, Cut and Paste reach Finder through NSPasteboard via osascript; this writes files with the app's
+  # own scripts and reads them back (ui/smoke/fileClipboard.ts).
+  file-clipboard:
+    name: file-clipboard
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.22.2
+
+      - name: File clipboard round trip
+        run: node ui/smoke/fileClipboard.ts
 
   mac-check:
     name: mac-check

@@ -1,4 +1,4 @@
-# Runs the Go vet and tests on a real Windows host. The Windows compile check already runs on Linux in make verify, but
+# Runs the Go vet and tests on a real Windows host, and the sidebar trees' file clipboard round trip. The Windows compile check already runs on Linux in make verify, but
 # path/filepath follows the host OS and Go cannot run Windows tests elsewhere, so path handling such as the danger
 # gate's Windows normalization is only tested here. Runs on pushes to ci/** branches and on Run workflow, never on main
 # or a tag, so a Windows change is tried on a ci/ branch before it merges.
@@ -83,3 +83,19 @@ jobs:
           name: powershell-51-oracle
           path: ${{ runner.temp }}/psparse-windows51.json
           if-no-files-found: ignore
+
+  # The trees' Copy, Cut and Paste reach Explorer through Windows PowerShell's clipboard (CF_HDROP and Preferred
+  # DropEffect); this writes files with the app's own scripts and reads them back (ui/smoke/fileClipboard.ts).
+  file-clipboard:
+    name: file-clipboard
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.22.2
+
+      - name: File clipboard round trip
+        run: node ui/smoke/fileClipboard.ts
