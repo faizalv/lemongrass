@@ -30,6 +30,7 @@ import type {
   FileClipboardTree,
   FileClipboardWriteResult
 } from '../preload/types'
+import { sameFilePaths } from '../preload/sameFilePaths'
 
 // The trees' Copy, Cut and Paste go through the system clipboard in the file manager's own format,
 // so files cross to and from Nautilus, Finder and Explorer. Linux goes through Electron's raw
@@ -113,10 +114,6 @@ function projectPathOf(root: string | null, path: string): string | null {
   return absolute.startsWith(root + sep) ? toRelative(root, absolute) : null
 }
 
-function samePaths(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((path, index) => path === b[index])
-}
-
 export function registerFileClipboardHandlers(): void {
   ipcMain.handle(
     'fileClipboard:write',
@@ -158,6 +155,6 @@ export function registerFileClipboardHandlers(): void {
   ipcMain.handle('fileClipboard:clearCut', async (_event, paths: string[]): Promise<void> => {
     if (!SUPPORTED || !Array.isArray(paths)) return
     const files = await readFiles()
-    if (files && samePaths(files.paths, paths)) clipboard.clear()
+    if (files && sameFilePaths(files.paths, paths)) clipboard.clear()
   })
 }

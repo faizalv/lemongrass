@@ -12,6 +12,7 @@ import {
   type TreeClipboard
 } from './explorerOps'
 import type { FileClipboardFiles, FileClipboardTree, ProjectOpError } from '../../preload/types'
+import { sameFilePaths } from '../../preload/sameFilePaths'
 
 // The trees' Copy, Cut and Paste use the system clipboard where main builds its file format, so
 // files cross to and from the desktop file manager. Elsewhere they keep the in-app clipboard.
@@ -30,10 +31,6 @@ export const systemFiles = reactive<FileClipboardFiles>({
   projectPaths: []
 })
 
-function samePaths(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((path, index) => path === b[index])
-}
-
 function isMarkedCut(store: TreeClipboard): boolean {
   return store.mode === 'cut' && store.projectPath !== null
 }
@@ -41,7 +38,7 @@ function isMarkedCut(store: TreeClipboard): boolean {
 // Finder and the URI list cannot say cut, so a cut lemongrass wrote there is known by its paths.
 function holdsOwnCut(files: FileClipboardFiles): boolean {
   return [explorerClipboard, biblioClipboard].some(
-    (store) => isMarkedCut(store) && samePaths(store.absolute, files.paths)
+    (store) => isMarkedCut(store) && sameFilePaths(store.absolute, files.paths)
   )
 }
 
@@ -49,7 +46,7 @@ function holdsOwnCut(files: FileClipboardFiles): boolean {
 // another app can replace it or paste it at any time.
 function dropStaleCut(store: TreeClipboard, clear: () => void): void {
   if (!isMarkedCut(store)) return
-  if (systemFiles.mode === 'cut' && samePaths(systemFiles.paths, store.absolute)) return
+  if (systemFiles.mode === 'cut' && sameFilePaths(systemFiles.paths, store.absolute)) return
   clear()
 }
 

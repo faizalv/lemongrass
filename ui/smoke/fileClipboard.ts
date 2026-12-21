@@ -22,6 +22,22 @@ import {
   type FileClipboardMode,
   type ScriptCommand
 } from '../src/main/fileClipboardCore.ts'
+import { sameFilePaths } from '../src/preload/sameFilePaths.ts'
+
+// What the general pasteboard holds, item by item, printed when a read does not match.
+const MAC_ITEMS_SCRIPT = `ObjC.import('AppKit')
+function run() {
+  const board = $.NSPasteboard.generalPasteboard
+  const items = board.pasteboardItems
+  const out = { changeCount: board.changeCount, items: [] }
+  for (let i = 0; i < items.count; i++) {
+    const types = items.objectAtIndex(i).types
+    const names = []
+    for (let j = 0; j < types.count; j++) names.push(types.objectAtIndex(j).js)
+    out.items.push(names)
+  }
+  return JSON.stringify(out)
+}`
 
 function run(command: ScriptCommand): string {
   return execFileSync(command.file, command.args, { encoding: 'utf8', windowsHide: true })
@@ -46,6 +62,14 @@ function real(paths: string[]): string[] {
   return paths.map((path) => realpathSync(path))
 }
 
+function matches(files: ClipboardFiles | null, paths: string[]): boolean {
+  return !!files && sameFilePaths(real(files.paths), real(paths))
+}
+
+function pause(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
 function check(label: string, ok: boolean, detail: unknown): void {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`)
   if (!ok) {
@@ -68,9 +92,21 @@ const paths = ['a b.txt', "it's données ü.md"].map((name) => {
 
 for (const mode of ['copy', 'cut'] as const) {
   write(mode, paths)
+  const pasteboard = process.platform === 'darwin' ? run(macScriptCommand(MAC_ITEMS_SCRIPT)) : ''
   const files = read()
-  const samePaths = !!files && JSON.stringify(real(files.paths)) === JSON.stringify(real(paths))
-  check(`${mode}: both files read back`, samePaths, { wrote: paths, read: files })
+  const later: (string[] | null)[] = []
+  if (!matches(files, paths)) {
+    for (let i = 0; i < 4; i++) {
+      pause(500)
+      later.push(read()?.paths ?? null)
+    }
+  }
+  check(`${mode}: both files read back`, matches(files, paths), {
+    wrote: paths,
+    read: files,
+    pasteboard: pasteboard.trim(),
+    readsEvery500ms: later
+  })
   if (process.platform === 'win32') {
     check(`${mode}: drop effect read back`, files?.mode === mode && files.cutKnown, files)
   } else {

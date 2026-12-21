@@ -113,3 +113,13 @@ test('the Windows read decodes paths, cut and whether the drop effect was there'
   assert.equal(parseWindowsRead(windowsAnswer({ paths: ['relative\\x'] })), null)
   assert.equal(parseWindowsRead('%%%'), null)
 })
+
+test('file lists match across Unicode normal forms but not across order or length', async () => {
+  const { sameFilePaths } = await import('../preload/sameFilePaths.ts')
+  const composed = '/tmp/données ü.md'
+  const decomposed = composed.normalize('NFD')
+  assert.notEqual(composed, decomposed)
+  assert.ok(sameFilePaths(['/tmp/a', composed], ['/tmp/a', decomposed]))
+  assert.ok(!sameFilePaths(['/tmp/a', composed], [decomposed, '/tmp/a']))
+  assert.ok(!sameFilePaths(['/tmp/a'], ['/tmp/a', composed]))
+})
