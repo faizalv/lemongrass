@@ -25,7 +25,11 @@ export function startupTrimEnv(command: string): Record<string, string> {
 
 // The skills synced from the user's claude.ai account are written into every tab's first turn, past the
 // system prompt's cache marker; a launch flag drops them without touching any settings file.
-const TRIM_SETTINGS = JSON.stringify({ syncClaudeAiSkills: false })
+// cc-plugin-plan tells the model to write plans into Claude Code's own plans folder, away from biblio.
+const TRIM_SETTINGS = JSON.stringify({
+  syncClaudeAiSkills: false,
+  enabledPlugins: { 'cc-plugin-plan@builtin': false }
+})
 
 // lgrassconf installs the plugin that moves rarely used tools behind ToolSearch.
 export function startupTrimArgs(command: string, home: string): string[] {

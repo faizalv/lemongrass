@@ -30,7 +30,7 @@ test('a Claude tab gets the denied tools, no claude.ai skill sync and the plugin
     '--disallowedTools',
     'SendFeedback ShareOnboardingGuide ReportFindings EnterPlanMode ExitPlanMode',
     '--settings',
-    '{"syncClaudeAiSkills":false}',
+    '{"syncClaudeAiSkills":false,"enabledPlugins":{"cc-plugin-plan@builtin":false}}',
     '--plugin-dir',
     join(dir, '.lemongrass', 'plugin', 'lemongrass-tools')
   ])
@@ -41,7 +41,7 @@ test('a missing plugin adds no plugin flag', () => {
     '--disallowedTools',
     'SendFeedback ShareOnboardingGuide ReportFindings EnterPlanMode ExitPlanMode',
     '--settings',
-    '{"syncClaudeAiSkills":false}'
+    '{"syncClaudeAiSkills":false,"enabledPlugins":{"cc-plugin-plan@builtin":false}}'
   ])
 })
 

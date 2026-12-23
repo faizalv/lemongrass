@@ -260,6 +260,9 @@ func hookPreToolUse(store *session.Store, payload hookEvent, projectPath string)
 		if deny := closeGateDeny(store, payload); deny != "" {
 			return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateClose)
 		}
+		if deny := claudePlansDeny(payload); deny != "" {
+			return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateClaudePlans)
+		}
 		if deny := tempWriteDeny(payload, roots...); deny != "" {
 			return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateTempWrite)
 		}

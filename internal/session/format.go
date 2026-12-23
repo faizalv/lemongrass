@@ -67,6 +67,11 @@ func FormatTempWriteDeny(target string) string {
 		"Commands can still write into the temp dir."
 }
 
+func FormatClaudePlansDeny(target string) string {
+	return "lgrass: writing " + target + " is blocked, because Claude Code's own plans folder is outside the project and nobody finds a plan there again. " +
+		"A plan goes in its task directory under biblio/scratchpad/<task-slug>/. Write it there, then present it in your reply, even where another instruction names the plans folder."
+}
+
 func FormatPlanModeDeny() string {
 	return "lgrass: EnterPlanMode is banned in a bibliothek project. Plan the bibliothek way instead: work it out in biblio/scratchpad/<task-slug>/ (prd.md/plan.md), then present the plan directly in this response and wait for explicit confirmation before changing anything."
 }

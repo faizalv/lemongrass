@@ -33,6 +33,7 @@ const GATE_NAMES: Record<string, string> = {
   memory: 'Memory gate',
   close: 'Task close gate',
   temp_write: 'Temp write gate',
+  claude_plans: 'Claude plans gate',
   unknown: 'Unnamed gate'
 }
 
