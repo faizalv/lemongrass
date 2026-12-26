@@ -30,8 +30,11 @@ type Watcher struct {
 	// The pass picks up new projects and folders, and commits whatever changed while nothing watched, such as edits
 	// made while the app was closed.
 	Pass time.Duration
-	// History older than Keep is pruned once every PruneEvery, starting with the first pass; zero Keep prunes nothing.
+	// History older than Keep is pruned once its oldest commit is PruneSlack past that; zero Keep prunes nothing.
+	// Whether it is due is checked on the first pass and every PruneEvery after, which also spaces out the retries of
+	// a prune that fails.
 	Keep       time.Duration
+	PruneSlack time.Duration
 	PruneEvery time.Duration
 }
 
@@ -88,7 +91,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 			}
 			lastPrune = time.Now()
 			for _, t := range projects {
-				if _, err := t.repo.Prune(time.Now().Add(-w.Keep)); err != nil {
+				if _, err := t.repo.Prune(time.Now().Add(-w.Keep), w.PruneSlack); err != nil {
 					w.logf("%v (%s)", err, t.project.Path)
 				}
 			}

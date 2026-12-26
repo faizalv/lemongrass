@@ -76,6 +76,8 @@ func isolation() []string {
 		"-c", "core.quotePath=false",
 		"-c", "core.autocrlf=false",
 		"-c", "gc.auto=0",
+		// Without it git rewrites its whole file list twice per commit, megabytes for a one-line edit in a large biblio.
+		"-c", "core.splitIndex=true",
 	}
 }
 

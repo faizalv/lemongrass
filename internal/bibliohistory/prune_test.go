@@ -4,8 +4,10 @@
 package bibliohistory
 
 import (
+	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +51,7 @@ func TestPruneKeepsWindowAndStateAtCutoff(t *testing.T) {
 	snapshotAt(t, r, now)
 	writeFile(t, work, "books/a.md", "not committed yet\n")
 
-	dropped, err := r.Prune(now.Add(-90 * day))
+	dropped, err := r.Prune(now.Add(-90*day), 7*day)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +105,7 @@ func TestPruneLeavesYoungHistoryAlone(t *testing.T) {
 	snapshotAt(t, r, now)
 	head, _ := r.head()
 
-	dropped, err := r.Prune(now.Add(-90 * 24 * time.Hour))
+	dropped, err := r.Prune(now.Add(-90*24*time.Hour), 7*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +124,7 @@ func TestPruneOnlyRootOlderThanCutoff(t *testing.T) {
 	snapshotAt(t, r, now)
 	head, _ := r.head()
 
-	if dropped, err := r.Prune(now.Add(-90 * 24 * time.Hour)); err != nil || dropped != 0 {
+	if dropped, err := r.Prune(now.Add(-90*24*time.Hour), 7*24*time.Hour); err != nil || dropped != 0 {
 		t.Fatalf("dropped = %d, err = %v", dropped, err)
 	}
 	if after, _ := r.head(); after != head {
@@ -132,7 +134,124 @@ func TestPruneOnlyRootOlderThanCutoff(t *testing.T) {
 
 func TestPruneEmptyRepository(t *testing.T) {
 	r, _ := newTestRepo(t)
-	if dropped, err := r.Prune(time.Now()); err != nil || dropped != 0 {
+	if dropped, err := r.Prune(time.Now(), 0); err != nil || dropped != 0 {
 		t.Fatalf("dropped = %d, err = %v", dropped, err)
+	}
+}
+
+// Each prune writes every later commit again, so one that just ran must not run again until the oldest commit has aged by
+// the slack, whatever the app's own uptime is.
+func TestPruneWaitsForSlack(t *testing.T) {
+	r, work := newTestRepo(t)
+	now := time.Now()
+	day := 24 * time.Hour
+	for _, age := range []int{96, 93, 50, 0} {
+		writeFile(t, work, "a.md", strings.Repeat("x", age+1))
+		snapshotAt(t, r, now.Add(-time.Duration(age)*day))
+	}
+	head, _ := r.head()
+
+	if dropped, err := r.Prune(now.Add(-90*day), 7*day); err != nil || dropped != 0 {
+		t.Fatalf("oldest commit 6 days past the cutoff: dropped = %d, err = %v", dropped, err)
+	}
+	if after, _ := r.head(); after != head {
+		t.Fatal("head moved before the slack passed")
+	}
+
+	if dropped, err := r.Prune(now.Add(-88*day), 7*day); err != nil || dropped != 1 {
+		t.Fatalf("oldest commit 8 days past the cutoff: dropped = %d, err = %v", dropped, err)
+	}
+	if dropped, err := r.Prune(now.Add(-87*day), 7*day); err != nil || dropped != 0 {
+		t.Fatalf("a day after a prune: dropped = %d, err = %v", dropped, err)
+	}
+}
+
+func noise(seed int64, size int) string {
+	b := make([]byte, size)
+	rand.New(rand.NewSource(seed)).Read(b)
+	return string(b)
+}
+
+func packNames(t *testing.T, r *Repo) []string {
+	t.Helper()
+	packs, err := filepath.Glob(filepath.Join(r.gitDir, "objects", "pack", "*.pack"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return packs
+}
+
+// Commits a blob of dropped bytes that only expired commits hold, then one of kept bytes that stays.
+func expiredHistory(t *testing.T, dropped, kept int) (r *Repo, blob string, prune func()) {
+	t.Helper()
+	r, work := newTestRepo(t)
+	now := time.Now()
+	day := 24 * time.Hour
+	writeFile(t, work, "old.bin", noise(1, dropped))
+	snapshotAt(t, r, now.Add(-120*day))
+	out, err := r.run(nil, nil, "rev-parse", "HEAD:old.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(work, "old.bin")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, work, "kept.bin", noise(2, kept))
+	snapshotAt(t, r, now.Add(-100*day))
+	writeFile(t, work, "a.md", "today")
+	snapshotAt(t, r, now)
+	return r, strings.TrimSpace(string(out)), func() {
+		t.Helper()
+		if n, err := r.Prune(now.Add(-90*day), 7*day); err != nil || n != 1 {
+			t.Fatalf("dropped = %d, err = %v", n, err)
+		}
+		if _, err := r.run(nil, nil, "fsck", "--full", "--strict"); err != nil {
+			t.Fatal(err)
+		}
+		if got := fileAt(t, r, "HEAD", "kept.bin"); got != noise(2, kept) {
+			t.Fatal("a kept file changed")
+		}
+	}
+}
+
+func holds(r *Repo, blob string) bool {
+	_, err := r.run(nil, nil, "cat-file", "-e", blob)
+	return err == nil
+}
+
+func TestPruneDeletesLooseObjectsWithoutCopying(t *testing.T) {
+	r, blob, prune := expiredHistory(t, 50_000, 500_000)
+	prune()
+	if holds(r, blob) {
+		t.Fatal("the expired file is still stored")
+	}
+	if packs := packNames(t, r); len(packs) != 0 {
+		t.Fatalf("prune copied the history into %v", packs)
+	}
+}
+
+func TestPruneLeavesPackThatWouldFreeLittle(t *testing.T) {
+	r, blob, prune := expiredHistory(t, 50_000, 500_000)
+	if _, err := r.run(nil, nil, "repack", "-a", "-d", "--quiet"); err != nil {
+		t.Fatal(err)
+	}
+	before := packNames(t, r)
+	prune()
+	if after := packNames(t, r); len(before) != 1 || !slices.Equal(before, after) {
+		t.Fatalf("packs %v became %v", before, after)
+	}
+	if !holds(r, blob) {
+		t.Fatal("the pack was rewritten")
+	}
+}
+
+func TestPruneRepacksWhenItFreesMoreThanItWrites(t *testing.T) {
+	r, blob, prune := expiredHistory(t, 500_000, 50_000)
+	if _, err := r.run(nil, nil, "repack", "-a", "-d", "--quiet"); err != nil {
+		t.Fatal(err)
+	}
+	prune()
+	if holds(r, blob) {
+		t.Fatal("the expired file is still stored")
 	}
 }

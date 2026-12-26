@@ -29,10 +29,11 @@ const (
 	threadRetryInterval = 30 * time.Second
 	threadPruneInterval = time.Hour
 
-	historyDebounce = 5 * time.Second
-	historyPass     = 10 * time.Minute
-	historyKeep     = 90 * 24 * time.Hour
-	historyPrune    = 24 * time.Hour
+	historyDebounce   = 5 * time.Second
+	historyPass       = 10 * time.Minute
+	historyKeep       = 90 * 24 * time.Hour
+	historyPruneSlack = 7 * 24 * time.Hour
+	historyPrune      = 24 * time.Hour
 )
 
 func cmdAgent(args []string) {
@@ -116,6 +117,7 @@ func runHistoryWatcher() {
 		Debounce:   historyDebounce,
 		Pass:       historyPass,
 		Keep:       historyKeep,
+		PruneSlack: historyPruneSlack,
 		PruneEvery: historyPrune,
 	}
 	if err := w.Run(context.Background()); err != nil {
