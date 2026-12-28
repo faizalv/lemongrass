@@ -26,7 +26,13 @@ func startDiskWatch(svc *agent.Service) {
 		logf("disk watch: %s %s %s wrote %d bytes, program %q, command %q", e.Type, e.Kind, e.Group, e.Bytes, e.Program, e.Command)
 		reportDiskWrites(e, limits, logf)
 	}, logf)
-	svc.DiskAllow = func(group string) (bool, error) { return w.Allow(group, time.Now()), nil }
+	if err := w.LoadAllowances(diskwatch.AllowancesPath(), time.Now()); err != nil {
+		logf("disk watch: loading allowances: %v", err)
+	}
+	svc.DiskAllow = func(group string) (time.Time, bool, error) {
+		until, ok := w.Allow(group, time.Now())
+		return until, ok, nil
+	}
 	svc.DiskStop = func(group string) (string, error) {
 		result, err := w.StopNow(group, time.Now())
 		return string(result), err

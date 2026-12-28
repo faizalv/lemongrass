@@ -25,6 +25,8 @@ import type {
   AskTermAttach,
   AskTermData,
   AskTermEnd,
+  DiskActionTarget,
+  DiskAllowResult,
   Notice,
   NoticeInput,
   AccountInfo,
@@ -232,14 +234,15 @@ interface Api {
   }
   notifications: {
     list: () => Promise<Notice[]>
+    startedAt: () => Promise<number>
     add: (input: NoticeInput) => Promise<void>
     markRead: (ids?: string[]) => Promise<void>
     clear: (ids?: string[]) => Promise<void>
     onChanged: (callback: (items: Notice[]) => void) => () => void
   }
   disk: {
-    allow: (group: string) => Promise<boolean>
-    stop: (group: string) => Promise<boolean>
+    allow: (group: string, target?: DiskActionTarget) => Promise<DiskAllowResult>
+    stop: (group: string, target?: DiskActionTarget) => Promise<boolean>
   }
   update: {
     state: () => Promise<UpdateState>

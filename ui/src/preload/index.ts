@@ -11,6 +11,8 @@ import type {
   AskTermAttach,
   AskTermData,
   AskTermEnd,
+  DiskActionTarget,
+  DiskAllowResult,
   Notice,
   NoticeInput,
   AccountInfo,
@@ -1009,6 +1011,7 @@ const behavior = {
 
 const notifications = {
   list: (): Promise<Notice[]> => ipcRenderer.invoke('notifications:list'),
+  startedAt: (): Promise<number> => ipcRenderer.invoke('notifications:startedAt'),
   add: (input: NoticeInput): Promise<void> => ipcRenderer.invoke('notifications:add', input),
   markRead: (ids?: string[]): Promise<void> => ipcRenderer.invoke('notifications:markRead', ids),
   clear: (ids?: string[]): Promise<void> => ipcRenderer.invoke('notifications:clear', ids),
@@ -1020,9 +1023,11 @@ const notifications = {
 }
 
 const disk = {
-  // Both resolve to false when there was nothing left to act on.
-  allow: (group: string): Promise<boolean> => ipcRenderer.invoke('disk:allow', group),
-  stop: (group: string): Promise<boolean> => ipcRenderer.invoke('disk:stop', group)
+  // Both persist the outcome onto the notice when target is passed.
+  allow: (group: string, target?: DiskActionTarget): Promise<DiskAllowResult> =>
+    ipcRenderer.invoke('disk:allow', group, target),
+  stop: (group: string, target?: DiskActionTarget): Promise<boolean> =>
+    ipcRenderer.invoke('disk:stop', group, target)
 }
 
 const update = {

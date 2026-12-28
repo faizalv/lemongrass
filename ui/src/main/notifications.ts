@@ -2,43 +2,19 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import { BrowserWindow, ipcMain } from 'electron'
-import { randomUUID } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
-import type { Notice, NoticeEvent, NoticeInput, NoticeKind } from '../preload/types'
+import type { Notice, NoticeActionState, NoticeInput } from '../preload/types'
 import type { AppNotice } from './appNotify'
+import { applyActionToList, loadNotices, recordIntoList, saveNotices } from './notificationsCore'
+import { findShellByTab } from './pty'
 
 // The notification center's items. Waiting decisions are not stored here: the renderer shows them
 // live from the ask count and the pending approvals, and an answered one becomes a history item.
 
 const STORE_DIR = join(homedir(), '.lemongrass')
 const STORE_FILE = join(STORE_DIR, 'notifications.json')
-const MAX_ITEMS = 200
-const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
-const MAX_TEXT = 300
-
-const KINDS: Record<NoticeEvent, NoticeKind> = {
-  'approval-answered': 'history',
-  'ask-answered': 'history',
-  'turn-ended': 'agent',
-  'tab-prompting': 'agent',
-  'task-close-due': 'agent',
-  'task-idle': 'agent',
-  'tab-large-idle': 'agent',
-  'conflict-submitted': 'agent',
-  'disk-stopped': 'agent',
-  'disk-over': 'app',
-  'disk-day': 'app',
-  'update-available': 'app',
-  'dep-problem': 'app',
-  'vault-locked': 'app',
-  'git-failed': 'app',
-  'mailbox-letter': 'app',
-  'mailbox-reply': 'app',
-  'mailbox-notice': 'app',
-  popup: 'app'
-}
+const APP_STARTED_AT = Date.now()
 
 // Popups for these channels stand for a waiting decision, which the center already lists live.
 const DECISION_CHANNELS = new Set(['ask:open', 'workgroup:open-approvals'])
@@ -49,37 +25,9 @@ const SELF_RECORDED_CHANNELS = new Set(['notice:open-tab', 'mailbox:open'])
 let items: Notice[] = []
 let currentWindow: () => BrowserWindow | undefined = () => undefined
 
-function prune(list: Notice[]): Notice[] {
-  const cutoff = Date.now() - MAX_AGE_MS
-  return list.filter((item) => item.createdAt >= cutoff).slice(0, MAX_ITEMS)
-}
-
-function load(): Notice[] {
-  if (!existsSync(STORE_FILE)) return []
-  try {
-    const parsed = JSON.parse(readFileSync(STORE_FILE, 'utf-8'))
-    if (!Array.isArray(parsed)) return []
-    return prune(
-      parsed.filter(
-        (item): item is Notice =>
-          item &&
-          typeof item.id === 'string' &&
-          item.event in KINDS &&
-          typeof item.createdAt === 'number'
-      )
-    )
-  } catch {
-    return []
-  }
-}
-
-// Written to a temporary file and renamed, so a crash mid-write never leaves half a file.
 function save(): void {
   try {
-    if (!existsSync(STORE_DIR)) mkdirSync(STORE_DIR, { recursive: true })
-    const temp = `${STORE_FILE}.tmp`
-    writeFileSync(temp, JSON.stringify(items))
-    renameSync(temp, STORE_FILE)
+    saveNotices(STORE_FILE, items)
   } catch (err) {
     console.error('notifications: saving the notification center failed:', err)
   }
@@ -90,43 +38,37 @@ function publish(): void {
   if (window && !window.isDestroyed()) window.webContents.send('notifications:changed', items)
 }
 
-function text(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed ? trimmed.slice(0, MAX_TEXT) : undefined
-}
-
-function clean(input: NoticeInput): NoticeInput | null {
-  if (!input || !(input.event in KINDS)) return null
-  return {
-    event: input.event,
-    key: text(input.key),
-    projectPath: text(input.projectPath),
-    tabId: text(input.tabId),
-    tabTitle: text(input.tabTitle),
-    subject: text(input.subject),
-    detail: text(input.detail),
-    outcome: text(input.outcome),
-    group: text(input.group),
-    read: input.read === true
+function withAgentSnapshot(input: NoticeInput): NoticeInput {
+  if (input.agent) return input
+  if (input.tabId) {
+    const command = findShellByTab(input.tabId)?.command
+    if (command) return { ...input, agent: command }
   }
+  if (input.outcome === 'shell' && (input.event === 'disk-over' || input.event === 'disk-day')) {
+    return { ...input, agent: 'shell' }
+  }
+  return input
 }
 
 export function recordNotification(input: NoticeInput): void {
-  const fields = clean(input)
-  if (!fields) return
-  const existing = fields.key ? items.find((item) => item.key === fields.key) : undefined
-  if (existing && input.once === true) return
-  const item: Notice = {
-    ...fields,
-    id: existing?.id ?? randomUUID(),
-    kind: KINDS[fields.event],
-    createdAt: Date.now(),
-    read: fields.read === true
-  }
-  items = prune([item, ...items.filter((other) => other !== existing)])
+  const { items: next, changed } = recordIntoList(items, withAgentSnapshot(input))
+  if (!changed) return
+  items = next
   save()
   publish()
+}
+
+export function recordNoticeAction(
+  id: string,
+  createdAt: number,
+  state: NoticeActionState
+): boolean {
+  const { items: next, changed } = applyActionToList(items, id, createdAt, state)
+  if (!changed) return false
+  items = next
+  save()
+  publish()
+  return true
 }
 
 // Every OS popup lands here, so dismissing the popup loses nothing.
@@ -148,8 +90,9 @@ function matches(ids: unknown): (item: Notice) => boolean {
 
 export function registerNotificationHandlers(getWindow: () => BrowserWindow | undefined): void {
   currentWindow = getWindow
-  items = load()
+  items = loadNotices(STORE_FILE)
   ipcMain.handle('notifications:list', (): Notice[] => items)
+  ipcMain.handle('notifications:startedAt', (): number => APP_STARTED_AT)
   // A popup is raised by main only, so the renderer cannot add one.
   ipcMain.handle('notifications:add', (_event, input: NoticeInput): void => {
     if (input?.event === 'popup') return

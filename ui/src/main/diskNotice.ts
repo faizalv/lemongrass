@@ -39,6 +39,7 @@ export function diskNoticeInput(request: DiskWritesRequest): NoticeInput | null 
     key: `${event}:${disk.group}`,
     projectPath: request.project_path || undefined,
     tabId: request.tab_id || undefined,
+    ...(disk.kind === 'shell' ? { agent: 'shell' } : {}),
     // A Shell tab's or outside program's command is what the human ran, so its program name says enough.
     subject: (disk.kind === 'agent' && disk.command) || disk.program || undefined,
     detail: gigabytes(Number(disk.bytes) || 0),

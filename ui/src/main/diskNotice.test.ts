@@ -40,6 +40,14 @@ test('what the human started is named by its program', () => {
   assert.equal(input?.event, 'disk-over')
 })
 
+test('a shell tab notice carries the shell agent marker', () => {
+  const input = diskNoticeInput({
+    disk: { ...stopped.disk, type: 'over', kind: 'shell', group: '123-456' }
+  })
+  assert.equal(input?.agent, 'shell')
+  assert.equal(input?.outcome, 'shell')
+})
+
 test('a request with an unknown type or kind or no group is refused', () => {
   assert.equal(diskNoticeInput({}), null)
   assert.equal(diskNoticeInput({ disk: { ...stopped.disk, type: 'warn' } }), null)

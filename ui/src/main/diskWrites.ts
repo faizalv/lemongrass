@@ -2,9 +2,10 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import { BrowserWindow, ipcMain } from 'electron'
+import type { DiskActionTarget, DiskAllowResult } from '../preload/types'
 import { notify } from './appNotify'
 import { diskNoticeInput, diskPopup, type DiskWritesRequest } from './diskNotice'
-import { recordNotification } from './notifications'
+import { recordNoticeAction, recordNotification } from './notifications'
 import { interruptShell } from './pty'
 import { agentCall } from './vault'
 
@@ -29,22 +30,62 @@ export function handleDiskWrites(
   return { ok: true }
 }
 
-async function allow(group: unknown): Promise<boolean> {
-  if (typeof group !== 'string' || !group) return false
-  const reply = await agentCall<{ done?: boolean }>('disk_allow', { group })
-  return reply?.done === true
+function noticeTarget(raw: unknown): { id: string; createdAt: number } | null {
+  if (!raw || typeof raw !== 'object') return null
+  const target = raw as DiskActionTarget
+  if (
+    typeof target.noticeId !== 'string' ||
+    !target.noticeId ||
+    typeof target.createdAt !== 'number' ||
+    !Number.isFinite(target.createdAt)
+  ) {
+    return null
+  }
+  return { id: target.noticeId, createdAt: target.createdAt }
+}
+
+async function allow(group: unknown, rawTarget?: unknown): Promise<DiskAllowResult> {
+  if (typeof group !== 'string' || !group) return { done: false }
+  const reply = await agentCall<{ done?: boolean; until?: number }>('disk_allow', { group })
+  const done = reply?.done === true
+  const until =
+    typeof reply?.until === 'number' && Number.isFinite(reply.until) ? reply.until : undefined
+  const target = noticeTarget(rawTarget)
+  if (target) {
+    recordNoticeAction(
+      target.id,
+      target.createdAt,
+      done
+        ? { status: 'allowed', text: 'Allowed for an hour.', at: Date.now(), until }
+        : { status: 'noop', text: 'This tab is no longer limited.', at: Date.now() }
+    )
+  }
+  return until !== undefined ? { done, until } : { done }
 }
 
 // A loop typed at the prompt runs in the shell itself, so there the watch asks for Ctrl+C instead of killing. A Shell
 // tab's group is named by its shell's pid and start time.
-async function stop(group: unknown): Promise<boolean> {
+async function stop(group: unknown, rawTarget?: unknown): Promise<boolean> {
   if (typeof group !== 'string' || !group) return false
   const reply = await agentCall<{ result?: string }>('disk_stop', { group })
-  if (reply?.result === 'interrupt') return interruptShell(Number(group.split('-')[0]))
-  return reply?.result === 'killed'
+  const stopped =
+    reply?.result === 'interrupt'
+      ? interruptShell(Number(group.split('-')[0]))
+      : reply?.result === 'killed'
+  const target = noticeTarget(rawTarget)
+  if (target) {
+    recordNoticeAction(
+      target.id,
+      target.createdAt,
+      stopped
+        ? { status: 'stopped', text: 'Stopped.', at: Date.now() }
+        : { status: 'noop', text: 'The command had already ended.', at: Date.now() }
+    )
+  }
+  return stopped
 }
 
 export function registerDiskHandlers(): void {
-  ipcMain.handle('disk:allow', (_event, group: unknown) => allow(group))
-  ipcMain.handle('disk:stop', (_event, group: unknown) => stop(group))
+  ipcMain.handle('disk:allow', (_event, group: unknown, target?: unknown) => allow(group, target))
+  ipcMain.handle('disk:stop', (_event, group: unknown, target?: unknown) => stop(group, target))
 }

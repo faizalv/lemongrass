@@ -119,8 +119,10 @@ type diskGroupPayload struct {
 }
 
 type diskDonePayload struct {
-	// Done is false when there was nothing to allow more for.
+	// Done is false when there was no active stop to lift.
 	Done bool `json:"done"`
+	// Until is the Unix millisecond timestamp when a granted allowance expires.
+	Until int64 `json:"until,omitempty"`
 	// Result is what a stop did: nothing, killed, or interrupt when the app must press Ctrl+C in the tab.
 	Result string `json:"result,omitempty"`
 }
@@ -269,7 +271,11 @@ func dispatch(svc *Service, queryLimiter *vault.FailureLimiter, req request) res
 		if req.Op == opDiskStop {
 			done.Result, err = svc.DiskStop(p.Group)
 		} else {
-			done.Done, err = svc.DiskAllow(p.Group)
+			until, ok, allowErr := svc.DiskAllow(p.Group)
+			done.Done, err = ok, allowErr
+			if ok {
+				done.Until = until.UnixMilli()
+			}
 		}
 		if err != nil {
 			return errResponse(err)

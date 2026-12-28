@@ -57,6 +57,42 @@ export function tabParts(tabId: string, closedTitle?: string): NamePart[] {
   return [{ text: `${agent} in ` }, { text: title, mark: true }, { text: ' tab' }]
 }
 
+export interface TabDisplay {
+  agent?: string
+  label: NamePart[]
+  closed: boolean
+}
+
+// Structured tab info for surfaces that show the agent mark as an icon rather than prose.
+export function tabDisplay(
+  tabId: string | undefined,
+  closedTitle?: string,
+  savedAgent?: string
+): TabDisplay | null {
+  if (!tabId) return null
+  const found = shellTabById(tabId)
+  if (!found) {
+    const title = closedTitle ? cleanTitle(closedTitle) : ''
+    return {
+      agent: savedAgent,
+      label: title
+        ? [{ text: title, mark: true }, { text: ' (closed)' }]
+        : [{ text: 'Closed tab' }],
+      closed: true
+    }
+  }
+  const member = memberParts(found.project.id, tabId)
+  if (member) {
+    return { agent: found.tab.command, label: member, closed: false }
+  }
+  const title = cleanTitle(shellTitles[tabId] ?? '')
+  return {
+    agent: found.tab.command,
+    label: title ? [{ text: title, mark: true }] : [{ text: 'Untitled tab' }],
+    closed: false
+  }
+}
+
 export function plainText(parts: NamePart[]): string {
   return parts.map((part) => part.text).join('')
 }

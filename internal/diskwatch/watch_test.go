@@ -4,6 +4,7 @@
 package diskwatch
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -257,8 +258,12 @@ func TestAllowLiftsTheStopForAWhile(t *testing.T) {
 	b.r.add(200, 100, 200, tabOne, "one").Written = 400
 	b.tick(time.Second)
 	b.take()
-	if b.w.Allow("nobody", b.now) || !b.w.Allow("tab-one", b.now) {
-		t.Fatal("Allow should find only the stopped tab")
+	if _, ok := b.w.Allow("nobody", b.now); ok {
+		t.Fatal("Allow should reject an unknown group")
+	}
+	until, ok := b.w.Allow("tab-one", b.now)
+	if !ok || !until.Equal(b.now.Add(b.w.Limits.Allow)) {
+		t.Fatalf("Allow = (%v, %v), want (%v, true)", until, ok, b.now.Add(b.w.Limits.Allow))
 	}
 	p := b.r.add(210, 100, 210, tabOne, "two")
 	p.Written = 500
@@ -272,6 +277,87 @@ func TestAllowLiftsTheStopForAWhile(t *testing.T) {
 	b.tick(time.Second)
 	if e := b.take(); len(e) != 1 || e[0].Type != EventStop {
 		t.Errorf("events = %+v, want a stop once the allowance ran out", e)
+	}
+}
+
+func TestAllowRefusesUnstoppedExpiredOrAlreadyAllowed(t *testing.T) {
+	b := newBench(t, false)
+	// Below stop limit: Allow must refuse.
+	b.r.add(200, 100, 200, tabOne, "one").Written = 50
+	b.tick(time.Second)
+	if _, ok := b.w.Allow("tab-one", b.now); ok {
+		t.Fatal("Allow accepted a tab that was never stopped")
+	}
+
+	// Shell tab over limit: Allow is only for agent tabs.
+	shellEnv := Env{Shell: true}
+	b.r.add(300, 10, 300, shellEnv, "bash")
+	b.r.add(301, 300, 301, shellEnv, "dd").Written = 400
+	b.tick(time.Second)
+	if _, ok := b.w.Allow("300-300", b.now); ok {
+		t.Fatal("Allow accepted a Shell tab")
+	}
+
+	// Stopped tab whose 10-minute stop window already elapsed: Allow must refuse.
+	b.r.procs[200].Written = 400
+	b.tick(time.Second)
+	b.take()
+	b.tick(11 * time.Minute)
+	if _, ok := b.w.Allow("tab-one", b.now); ok {
+		t.Fatal("Allow accepted a tab after its stop window expired")
+	}
+
+	// Stopped tab allowed once: a second Allow immediately afterwards must refuse.
+	b.r.add(210, 100, 210, tabOne, "two").Written = 400
+	b.tick(time.Second)
+	b.take()
+	if _, ok := b.w.Allow("tab-one", b.now); !ok {
+		t.Fatal("first Allow on active stop failed")
+	}
+	if _, ok := b.w.Allow("tab-one", b.now); ok {
+		t.Fatal("second Allow succeeded with no active stop")
+	}
+}
+
+func TestAllowancesSurviveWatchRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "disk-allowances.json")
+	b := newBench(t, false)
+	if err := b.w.LoadAllowances(path, b.now); err != nil {
+		t.Fatalf("LoadAllowances: %v", err)
+	}
+	b.r.add(200, 100, 200, tabOne, "one").Written = 400
+	b.tick(time.Second)
+	b.take()
+	until, ok := b.w.Allow("tab-one", b.now)
+	if !ok {
+		t.Fatal("Allow failed on stopped tab")
+	}
+
+	// Simulate a daemon restart with a fresh Watch instance loading the same file.
+	restarted := newBench(t, false)
+	restarted.now = b.now.Add(10 * time.Minute)
+	if err := restarted.w.LoadAllowances(path, restarted.now); err != nil {
+		t.Fatalf("LoadAllowances after restart: %v", err)
+	}
+	// Tick once before any writes to verify judge does not evict the restored allowance.
+	restarted.tick(time.Second)
+	p := restarted.r.add(220, 100, 220, tabOne, "heavy")
+	p.Written = 500
+	restarted.tick(time.Second)
+	if len(restarted.r.killed) != 0 {
+		t.Fatalf("killed %v, want restored allowance to stay active until %v", restarted.r.killed, until)
+	}
+
+	// Once past the expiry time, a fresh restart must not restore the expired allowance.
+	afterExpiry := newBench(t, false)
+	afterExpiry.now = until.Add(time.Minute)
+	if err := afterExpiry.w.LoadAllowances(path, afterExpiry.now); err != nil {
+		t.Fatalf("LoadAllowances after expiry: %v", err)
+	}
+	afterExpiry.r.add(230, 100, 230, tabOne, "heavy2").Written = 500
+	afterExpiry.tick(time.Second)
+	if len(afterExpiry.r.killed) != 1 {
+		t.Fatalf("killed %v, want stop once restored allowance expired", afterExpiry.r.killed)
 	}
 }
 

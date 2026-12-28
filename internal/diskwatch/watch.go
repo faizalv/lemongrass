@@ -97,11 +97,12 @@ type Watch struct {
 	Report func(Event)
 	Logf   func(format string, args ...any)
 
-	self     int
-	mu       sync.Mutex
-	started  bool
-	known    map[Key]*tracked
-	accounts map[group]*account
+	self           int
+	mu             sync.Mutex
+	started        bool
+	allowancesPath string
+	known          map[Key]*tracked
+	accounts       map[group]*account
 	// commands keeps the text of commands that wrote, since one may have ended by the time a limit is passed.
 	commands map[Key]command
 }
@@ -151,17 +152,23 @@ func (w *Watch) Tick(now time.Time) error {
 	return nil
 }
 
-// Allow lifts the stop for a group until the allowance runs out. False when the group has written nothing.
-func (w *Watch) Allow(id string, now time.Time) bool {
+// Allow lifts the stop for an agent tab currently under a stop limit until the allowance runs out.
+// Returns the expiry time and true only when a stop is active; refuses unstopped, expired, or non-agent groups.
+func (w *Watch) Allow(id string, now time.Time) (time.Time, bool) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	_, a := w.find(id)
-	if a == nil {
-		return false
+	g, a := w.find(id)
+	if a == nil || g.kind != KindAgent || a.sinceStop == nil || now.Sub(a.stoppedAt) > w.Limits.Window {
+		w.mu.Unlock()
+		return time.Time{}, false
 	}
-	a.allowedUntil = now.Add(w.Limits.Allow)
+	until := now.Add(w.Limits.Allow)
+	a.allowedUntil = until
 	a.stoppedAt, a.sinceStop = time.Time{}, nil
-	return true
+	path := w.allowancesPath
+	active := w.activeAllowancesLocked(now)
+	w.mu.Unlock()
+	w.writeAllowances(path, active)
+	return until, true
 }
 
 // What StopNow found to do.
@@ -385,7 +392,8 @@ func (w *Watch) judge(v *view, touched map[group]bool, now time.Time) []Event {
 		if !a.stoppedAt.IsZero() && now.Sub(a.stoppedAt) > w.Limits.Window {
 			a.stoppedAt, a.sinceStop = time.Time{}, nil
 		}
-		if len(a.slices) == 0 && a.stoppedAt.IsZero() && a.day != now.Format(time.DateOnly) {
+		// Keep an account with a restored allowance alive even before its tab writes again.
+		if len(a.slices) == 0 && a.stoppedAt.IsZero() && !now.Before(a.allowedUntil) && a.day != now.Format(time.DateOnly) {
 			delete(w.accounts, g)
 			continue
 		}

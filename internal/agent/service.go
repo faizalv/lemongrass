@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/faizalv/lemongrass/internal/dbgate"
 	"github.com/faizalv/lemongrass/internal/gatekeeper"
@@ -25,8 +26,8 @@ type Service struct {
 	vaultClient *gatekeeper.Client
 
 	// DiskAllow and DiskStop are the human's buttons on a disk write notice, set before Serve while the disk watch runs.
-	// Both take the notice's group. DiskAllow reports whether there was anything to act on, DiskStop what it did.
-	DiskAllow func(group string) (bool, error)
+	// Both take the notice's group. DiskAllow returns the allowance expiry and whether an active stop was lifted; DiskStop reports what it did.
+	DiskAllow func(group string) (time.Time, bool, error)
 	DiskStop  func(group string) (string, error)
 
 	mu   sync.Mutex

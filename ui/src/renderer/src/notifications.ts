@@ -11,21 +11,33 @@ import type {
   UpdateState,
   WorkgroupPending
 } from '../../preload/types'
+import { ageNow } from './ageClock'
 import * as tree from './layoutTree'
 import { askState, openAsk } from './asks'
 import { lastSegment, pathWithin } from './pathForm'
 import { isWindows } from './platform'
 import {
-  askParts,
   askWhere,
   askWorkingPath,
   loadAskProjects,
   loadAskWorking
 } from './components/decisions/askOrigin'
 import { shellTitles } from './shellRegistry'
-import { cleanTitle, tabParts, type NamePart } from './tabNames'
+import { cleanTitle, tabDisplay, type NamePart } from './tabNames'
 import { closeReminderFor, idleTaskReminderFor, largeIdleReminderFor } from './closeReminder'
 import { mailboxStatus, noteMailboxNoticeArrived, openMailboxModal } from './mailboxStatus'
+import {
+  agentLabel,
+  categoryOf,
+  copyOfLockedAsks,
+  copyOfNotice,
+  copyOfWaitingApproval,
+  copyOfWaitingAsk,
+  resolveDiskActionView,
+  type DiskActionView,
+  type FallbackNoticeIcon,
+  type NoticeCategory
+} from './notificationModel'
 import {
   BELL_REARM_MS,
   BRIEF_PULSE_MS,
@@ -48,10 +60,11 @@ import {
   type ProjectRef
 } from './workspace'
 
-// The notification center: stored items from main, plus waiting decisions read live, each said as
-// one sentence naming the tab as the ask dialog does (tabNames.ts) and the project by its name.
+// The notification center: stored items from main plus live waiting decisions, grouped by category
+// with structured headlines, agent icon tiles, metadata, and persisted in-card action state.
 
 export type SettingsSection = 'updates' | 'dependencies'
+export type { DiskActionView, FallbackNoticeIcon, NoticeCategory }
 
 export interface CenterHost {
   activeProjectId: () => string | null
@@ -61,28 +74,32 @@ export interface CenterHost {
 
 export interface CenterRow {
   key: string
-  // Waiting rows are live decisions; the rest are stored items.
-  waiting: boolean
-  title?: string
-  sentence: NamePart[]
+  category: NoticeCategory
+  headline: NamePart[]
+  detail?: string
+  detailMono?: boolean
+  agent?: string
+  agentTip: string
+  fallbackIcon: FallbackNoticeIcon
+  tabLabel?: NamePart[]
+  closed: boolean
+  project?: string
   at: number
   unread: boolean
   open: () => void
   action?: RowAction
 }
 
-// A button under a stored row. Once pressed, result replaces it.
 export interface RowAction {
-  label: string
-  // Set when the button must be pressed twice, with what it then reads.
-  confirm?: string
-  result?: string
+  view: DiskActionView
   run: () => void
 }
 
 export const center = reactive({
   items: [] as Notice[],
   open: false,
+  // Main process start timestamp, used to expire unpressed disk buttons from prior runs.
+  appStartedAt: Date.now(),
   // Waiting asks read through the vault while its session is unlocked.
   asks: [] as Ask[],
   projects: [] as Project[]
@@ -130,6 +147,10 @@ function liveTitle(tabId: string): string {
   return found ? cleanTitle(shellTitles[tabId] ?? '') || found.tab.label : ''
 }
 
+function liveAgent(tabId: string): string | undefined {
+  return shellTabById(tabId)?.tab.command
+}
+
 function projectOf(path: string | undefined): Project | undefined {
   if (!path) return undefined
   return center.projects
@@ -137,147 +158,9 @@ function projectOf(path: string | undefined): Project | undefined {
     .sort((a, b) => b.path.length - a.path.length)[0]
 }
 
-function projectName(path: string | undefined): string {
-  if (!path) return 'a project'
+function projectName(path: string | undefined): string | undefined {
+  if (!path) return undefined
   return projectOf(path)?.name ?? lastSegment(path, isWindows)
-}
-
-function who(tabId: string | undefined, closedTitle?: string): NamePart[] {
-  return tabId ? tabParts(tabId, closedTitle) : [{ text: 'an agent' }]
-}
-
-// A group name is model-written like a tab title, so it is marked the same way.
-function groupParts(name: string | undefined, adding: boolean): NamePart[] {
-  return [
-    { text: adding ? 'new thinkers for workgroup ' : 'workgroup ' },
-    { text: name ?? '', mark: true }
-  ]
-}
-
-function line(...parts: (string | NamePart[])[]): NamePart[] {
-  return parts.flatMap((part) => (typeof part === 'string' ? [{ text: part }] : part))
-}
-
-const ASK_THINGS: Record<string, string> = {
-  command: 'a command',
-  db: 'a database channel',
-  rester: 'a rester channel'
-}
-
-const DEP_PROBLEMS: Record<string, string> = {
-  missing: 'is missing',
-  belowFloor: 'is older than lemongrass needs',
-  unknownVersion: 'has a version lemongrass cannot read'
-}
-
-// Parts start lower case where a tab name leads; the center renders them capitalized.
-export function sentenceOf(item: Notice): NamePart[] {
-  const tab = who(item.tabId, item.tabTitle)
-  const where = ` in ${projectName(item.projectPath)}`
-  switch (item.event) {
-    case 'approval-answered': {
-      const what = groupParts(item.subject, item.detail === 'add')
-      if (item.outcome === 'approved')
-        return line('You approved ', what, ' from ', tab, `${where}.`)
-      if (item.outcome === 'withdrawn')
-        return line(tab, ' withdrew ', what, `${where} before you answered.`)
-      return line('You declined ', what, ' from ', tab, `${where}.`)
-    }
-    case 'ask-answered': {
-      const thing = ASK_THINGS[item.detail ?? ''] ?? 'a request'
-      if (item.outcome === 'ran') return line(`You ran ${thing} for `, tab, `${where}.`)
-      if (item.outcome === 'granted') return line(`You granted ${thing} to `, tab, `${where}.`)
-      return line(`You declined ${thing} from `, tab, `${where}.`)
-    }
-    case 'turn-ended':
-      return line(tab, ` finished a ${item.detail}-minute turn${where}.`)
-    case 'tab-prompting':
-      return line(tab, ` waits for your answer${where}.`)
-    case 'task-close-due':
-      return line(
-        tab,
-        ' finished every Plans item of ',
-        [{ text: item.subject ?? 'its task', mark: true }],
-        item.detail === 'idle'
-          ? `${where}. Close the task when you are ready.`
-          : `${where}. Closing the task now is still cheap.`
-      )
-    case 'tab-large-idle':
-      return line(tab, ` sat idle over a large context${where}. Its next prompt could be costly.`)
-    case 'task-idle':
-      return item.detail === 'approval'
-        ? line(
-            tab,
-            ' finished ',
-            [{ text: item.subject ?? 'its task', mark: true }],
-            `${where}. The task is waiting for your approval.`
-          )
-        : line(
-            tab,
-            ' stopped working on ',
-            [{ text: item.subject ?? 'its task', mark: true }],
-            `${where}, but the task is not finished.`
-          )
-    case 'conflict-submitted': {
-      const count = Number(item.detail) || 1
-      const files = count === 1 ? 'one conflicted file' : `${count} conflicted files`
-      return line(tab, ` submitted resolutions for ${files}${where}.`)
-    }
-    case 'disk-stopped':
-      return line(
-        'Lemongrass stopped ',
-        item.subject ? [{ text: item.subject, mark: true }] : 'a command',
-        ' from ',
-        tab,
-        `${where}. The tab wrote ${item.detail} to disk within 10 minutes.`
-      )
-    case 'disk-over':
-    case 'disk-day': {
-      const when = item.event === 'disk-day' ? 'today' : 'within 10 minutes'
-      const wrote = ` wrote ${item.detail} to disk ${when}`
-      const program = item.subject
-        ? line(', mostly through ', [{ text: item.subject, mark: true }], '.')
-        : line('.')
-      if (item.outcome === 'agent') return line(tab, `${where}${wrote}`, program)
-      if (item.outcome === 'shell') return line(`A Shell tab${wrote}`, program)
-      return line(
-        item.subject ? [{ text: item.subject, mark: true }] : 'A program',
-        `, running outside lemongrass,${wrote}.`
-      )
-    }
-    case 'update-available':
-      return line(
-        `lemongrass ${item.subject} is ready to install. You have ${item.detail} installed.`
-      )
-    case 'dep-problem':
-      return line(
-        `${item.subject} ${DEP_PROBLEMS[item.detail ?? ''] ?? 'needs attention'}, and lemongrass needs it.`
-      )
-    case 'vault-locked':
-      return line('The vault locked after 5 minutes without use.')
-    case 'git-failed': {
-      const action = item.detail === 'push' ? 'Push' : 'Fetch'
-      return line(
-        item.subject
-          ? `${action} failed${where}. Git said: ${item.subject}`
-          : `${action} failed${where}.`
-      )
-    }
-    case 'mailbox-letter':
-      return line(
-        item.projectPath ? `A new letter arrived${where}.` : 'A new letter arrived in your Mailbox.'
-      )
-    case 'mailbox-reply':
-      return line(
-        item.projectPath ? `A reply arrived${where}.` : 'A reply arrived in your Mailbox.'
-      )
-    case 'mailbox-notice':
-      return line(
-        'An external MCP token was used from several addresses. Rotate the token if it was shared.'
-      )
-    case 'popup':
-      return line(item.detail ?? '')
-  }
 }
 
 async function showProject(path: string | undefined): Promise<ProjectRef | null> {
@@ -339,63 +222,91 @@ async function goTo(item: Notice): Promise<void> {
   }
 }
 
-// What came of a disk button, by notice and the time it was raised, since a repeat of the notice offers it again.
-const diskResults = reactive(new Map<string, string>())
+// Transient in-flight or IPC error state while a disk button call is running; the settled result
+// is persisted by main onto item.actionState and pushed back via notifications:changed.
+const diskPending = reactive(new Map<string, string>())
 
-function diskAction(item: Notice): RowAction | undefined {
+function diskAction(item: Notice, tabClosed: boolean): RowAction | undefined {
   const group = item.group
   if (!group) return undefined
   const key = `${item.id}:${item.createdAt}`
-  const act = (send: Promise<boolean>, done: string, nothing: string): void => {
-    diskResults.set(key, 'Working on it.')
-    send
-      .then((ok) => diskResults.set(key, ok ? done : nothing))
-      .catch(() => diskResults.set(key, 'That did not work. Is lemongrass still starting?'))
-    if (!item.read) void window.api.notifications.markRead([item.id])
+  const view = resolveDiskActionView({
+    item,
+    appStartedAt: center.appStartedAt,
+    now: ageNow.value,
+    tabClosed,
+    pendingText: diskPending.get(key)
+  })
+  if (!view) return undefined
+
+  const target = { noticeId: item.id, createdAt: item.createdAt }
+  const run = (): void => {
+    if (view.kind !== 'ready') return
+    diskPending.set(key, 'Working on it.')
+    const call =
+      item.outcome === 'shell'
+        ? window.api.disk.stop(group, target)
+        : window.api.disk.allow(group, target)
+    call
+      .then(() => {
+        diskPending.delete(key)
+      })
+      .catch(() => {
+        diskPending.set(key, 'That did not work. Is lemongrass still starting?')
+      })
   }
-  if (item.outcome === 'agent' && item.event !== 'disk-day')
-    return {
-      label: 'Allow more for an hour',
-      result: diskResults.get(key),
-      run: () =>
-        act(window.api.disk.allow(group), 'Allowed for an hour.', 'This tab is no longer limited.')
-    }
-  if (item.outcome === 'shell')
-    return {
-      label: 'Stop the command',
-      confirm: 'Click again to stop it',
-      result: diskResults.get(key),
-      run: () => act(window.api.disk.stop(group), 'Stopped.', 'The command had already ended.')
-    }
-  return undefined
+  return { view, run }
 }
 
 function storedRow(item: Notice): CenterRow {
+  const copy = copyOfNotice(item)
+  const display =
+    item.outcome === 'shell' && (item.event === 'disk-over' || item.event === 'disk-day')
+      ? {
+          agent: 'shell',
+          label: [{ text: 'Shell tab' }],
+          closed: item.createdAt < center.appStartedAt
+        }
+      : tabDisplay(item.tabId, item.tabTitle, item.agent)
+  const agent = display?.agent ?? item.agent
+  const closed = display?.closed ?? false
   return {
     key: item.id,
-    waiting: false,
-    title: item.event === 'popup' ? item.subject : undefined,
-    sentence: sentenceOf(item),
+    category: categoryOf(item.event),
+    headline: copy.headline,
+    detail: copy.detail,
+    detailMono: copy.detailMono,
+    agent,
+    agentTip: agentLabel(agent, closed),
+    fallbackIcon: copy.fallbackIcon,
+    tabLabel: display?.label,
+    closed,
+    project: projectName(item.projectPath),
     at: item.createdAt,
     unread: !item.read,
     open: () => {
       if (!item.read) void window.api.notifications.markRead([item.id])
       void goTo(item)
     },
-    action: diskAction(item)
+    action: diskAction(item, closed)
   }
 }
 
 function approvalRow(request: WorkgroupPending): CenterRow {
+  const copy = copyOfWaitingApproval(request)
+  const display = tabDisplay(request.leaderTabId)
   return {
     key: `approval:${request.requestId}`,
-    waiting: true,
-    sentence: line(
-      who(request.leaderTabId),
-      ' proposes ',
-      groupParts(request.groupName, !!request.existingMembers),
-      ` in ${projectName(request.projectPath)} and waits for your approval.`
-    ),
+    category: 'waiting',
+    headline: copy.headline,
+    detail: copy.detail,
+    detailMono: copy.detailMono,
+    agent: display?.agent,
+    agentTip: agentLabel(display?.agent, display?.closed ?? false),
+    fallbackIcon: copy.fallbackIcon,
+    tabLabel: display?.label,
+    closed: display?.closed ?? false,
+    project: projectName(request.projectPath),
     at: request.createdAt,
     unread: true,
     open: () => {
@@ -405,18 +316,21 @@ function approvalRow(request: WorkgroupPending): CenterRow {
   }
 }
 
-// The dialog's headline leaves the project out; the center spans projects, so it goes before the full stop.
-function withProject(parts: NamePart[], where: string): NamePart[] {
-  const last = parts[parts.length - 1]
-  if (!last || last.mark) return [...parts, { text: ` in ${where}.` }]
-  return [...parts.slice(0, -1), { text: `${last.text.replace(/\.$/, '')} in ${where}.` }]
-}
-
 function askRow(ask: Ask): CenterRow {
+  const copy = copyOfWaitingAsk(ask)
+  const display = tabDisplay(ask.tab_id)
   return {
     key: `ask:${ask.id}`,
-    waiting: true,
-    sentence: withProject(askParts(ask), askWhere(ask)),
+    category: 'waiting',
+    headline: copy.headline,
+    detail: copy.detail,
+    detailMono: copy.detailMono,
+    agent: display?.agent,
+    agentTip: agentLabel(display?.agent, display?.closed ?? false),
+    fallbackIcon: copy.fallbackIcon,
+    tabLabel: display?.label,
+    closed: display?.closed ?? false,
+    project: askWhere(ask),
     at: new Date(ask.created_at).getTime(),
     unread: true,
     open: () => {
@@ -428,14 +342,15 @@ function askRow(ask: Ask): CenterRow {
 
 // While the vault is locked only the count is readable, so the asks show as one row.
 function lockedAsksRow(waiting: number): CenterRow {
+  const copy = copyOfLockedAsks(waiting)
   return {
     key: 'asks:locked',
-    waiting: true,
-    sentence: line(
-      waiting === 1
-        ? 'An agent waits for your decision. Unlock the vault to read and answer it.'
-        : `${waiting} agent requests wait for your decision. Unlock the vault to read and answer them.`
-    ),
+    category: 'waiting',
+    headline: copy.headline,
+    detail: copy.detail,
+    agentTip: 'Vault locked',
+    fallbackIcon: copy.fallbackIcon,
+    closed: false,
     at: Date.now(),
     unread: true,
     open: () => {
@@ -501,6 +416,7 @@ export function noteAskAnswered(ask: Ask, outcome: 'ran' | 'declined' | 'granted
     projectPath: askWorkingPath(ask) ?? projectOf(ask.cwd)?.path ?? ask.cwd,
     tabId: ask.tab_id,
     tabTitle: liveTitle(ask.tab_id) || undefined,
+    agent: liveAgent(ask.tab_id),
     detail: ask.type,
     outcome
   })
@@ -579,6 +495,7 @@ function noteTab(
     projectPath: project.path,
     tabId,
     tabTitle: liveTitle(tabId) || undefined,
+    agent: liveAgent(tabId),
     detail,
     read: shown && document.hasFocus()
   })
@@ -613,6 +530,7 @@ function noteReminder(
     projectPath: project.path,
     tabId,
     tabTitle: liveTitle(tabId) || undefined,
+    agent: liveAgent(tabId),
     subject: reminder.task || undefined,
     detail,
     read: seen
@@ -793,6 +711,12 @@ export function startNotificationFeed(): void {
   )
   loadProjects()
   window.api.notifications
+    .startedAt()
+    .then((ts) => {
+      if (typeof ts === 'number' && Number.isFinite(ts)) center.appStartedAt = ts
+    })
+    .catch(() => undefined)
+  window.api.notifications
     .list()
     .then((items) => syncNoticeItems(items, true))
     .catch(() => undefined)
@@ -813,6 +737,7 @@ export function startNotificationFeed(): void {
       projectPath: submitted.projectPath,
       tabId: submitted.tabId,
       tabTitle: liveTitle(submitted.tabId) || undefined,
+      agent: liveAgent(submitted.tabId),
       subject: submitted.files[0],
       detail: String(submitted.files.length)
     })

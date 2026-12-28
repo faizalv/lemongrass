@@ -2084,6 +2084,24 @@ export type NoticeEvent =
   | 'mailbox-notice'
   | 'popup'
 
+export interface NoticeActionState {
+  status: 'allowed' | 'stopped' | 'noop'
+  text: string
+  at: number
+  // Unix millisecond expiry for a granted disk allowance, persisted across restarts.
+  until?: number
+}
+
+export interface DiskActionTarget {
+  noticeId?: string
+  createdAt?: number
+}
+
+export interface DiskAllowResult {
+  done: boolean
+  until?: number
+}
+
 export interface NoticeInput {
   event: NoticeEvent
   // Items with the same key are one item: a repeat moves it to the top and marks it unread.
@@ -2092,6 +2110,8 @@ export interface NoticeInput {
   tabId?: string
   // The tab's title when the event happened, shown once the tab is closed.
   tabTitle?: string
+  // The tab's agent command (claude, codex, agy) or 'shell', snapshotted so closed tabs keep their icon.
+  agent?: string
   // A group name, dependency name, version, git error line, a heavy writer's command or program, or a popup's title.
   subject?: string
   // An ask type, a git operation, a turn length in minutes, an amount written, or a popup's body.
@@ -2111,4 +2131,6 @@ export interface Notice extends NoticeInput {
   kind: NoticeKind
   createdAt: number
   read: boolean
+  // Persisted result of an in-card action button so restarts never forget what was pressed.
+  actionState?: NoticeActionState
 }
