@@ -21,12 +21,15 @@ const (
 	opClaim    = "claim"
 	opTabState = "tab_state"
 	opStarted  = "thinker_started"
+	opDisk     = "disk_writes"
 
 	dialTimeout = time.Second
 	// A hook sends the tab state inside the agent's own hook call, so a slow app never holds up a turn by more than this.
 	tabStateTimeout = 300 * time.Millisecond
 	proposeTimeout  = 10 * time.Minute
 	spawnTimeout    = 30 * time.Second
+	// The disk watch waits for this call between two looks.
+	diskTimeout = 3 * time.Second
 )
 
 type SpawnMember struct {
@@ -54,6 +57,19 @@ type Request struct {
 	TabID           string        `json:"tab_id,omitempty"`
 	// State is the tab's new hook state for a tab_state op, empty once its session ended.
 	State string `json:"state,omitempty"`
+	// Disk is what a disk_writes op reports.
+	Disk *DiskNotice `json:"disk,omitempty"`
+}
+
+// DiskNotice is a disk write limit passed, for the app's notification center. Group is what the app sends back to allow more or to stop.
+type DiskNotice struct {
+	Type    string `json:"type"`
+	Kind    string `json:"kind"`
+	Group   string `json:"group"`
+	Program string `json:"program,omitempty"`
+	Command string `json:"command,omitempty"`
+	Bytes   uint64 `json:"bytes"`
+	Minutes int    `json:"minutes"`
 }
 
 type Response struct {
@@ -135,6 +151,12 @@ func TabState(socketPath, tabID, state string) error {
 // Tells the app a thinker made its first tool call of a session. Its first request has been answered by then, so the prompt cache entry it wrote is readable, and the app starts the thinkers it held back to share that entry.
 func ThinkerStarted(socketPath, tabID string) error {
 	_, err := callWithin(socketPath, Request{Op: opStarted, TabID: tabID}, tabStateTimeout, tabStateTimeout)
+	return err
+}
+
+// Tells the app a tab or a program passed a disk write limit, so the human is notified.
+func DiskWrites(socketPath, tabID, projectPath string, notice DiskNotice) error {
+	_, err := callWithin(socketPath, Request{Op: opDisk, TabID: tabID, ProjectPath: projectPath, Disk: &notice}, dialTimeout, diskTimeout)
 	return err
 }
 

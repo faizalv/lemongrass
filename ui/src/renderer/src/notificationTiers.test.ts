@@ -37,6 +37,9 @@ test('noticePulseTier classifies every NoticeEvent into continuous, brief, or no
     'turn-ended',
     'tab-prompting',
     'conflict-submitted',
+    'disk-stopped',
+    'disk-over',
+    'disk-day',
     'mailbox-notice'
   ]
   const none: NoticeEvent[] = [

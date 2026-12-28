@@ -20,6 +20,7 @@ import { registerUsageHandlers } from './usage'
 import { registerBehaviorHandlers } from './behavior'
 import { registerColdTabHandlers } from './coldTabs'
 import { registerUpdateHandlers } from './updater'
+import { registerDiskHandlers } from './diskWrites'
 import { registerNotificationHandlers } from './notifications'
 import { registerDepsHandlers } from './deps'
 import { registerCreditsHandlers } from './credits'
@@ -146,6 +147,7 @@ app.whenReady().then(async () => {
   }
 
   registerNotificationHandlers(() => mainWindow)
+  registerDiskHandlers()
   registerPtyHandlers(() => mainWindow?.webContents, lgrassdPath)
   registerAskTerminal()
   registerAccountHandlers(lgrassdPath)

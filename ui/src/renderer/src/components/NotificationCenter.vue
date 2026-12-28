@@ -78,21 +78,30 @@ watch(
 
       <template v-if="stored.length > 0">
         <div class="section-label">Activity</div>
-        <button
-          v-for="row in stored"
-          :key="row.key"
-          type="button"
-          class="row"
-          :class="{ unread: row.unread }"
-          @click="row.open()"
-        >
-          <span v-if="row.unread" class="dot" aria-label="Unread" />
-          <span class="row-main">
-            <span v-if="row.title" class="row-title">{{ row.title }}</span>
-            <MarkedText class="row-text" :parts="row.sentence" capitalize />
-          </span>
-          <span class="row-age">{{ age(row) }}</span>
-        </button>
+        <template v-for="row in stored" :key="row.key">
+          <button type="button" class="row" :class="{ unread: row.unread }" @click="row.open()">
+            <span v-if="row.unread" class="dot" aria-label="Unread" />
+            <span class="row-main">
+              <span v-if="row.title" class="row-title">{{ row.title }}</span>
+              <MarkedText class="row-text" :parts="row.sentence" capitalize />
+            </span>
+            <span class="row-age">{{ age(row) }}</span>
+          </button>
+          <div v-if="row.action" class="row-action">
+            <span v-if="row.action.result" role="status">{{ row.action.result }}</span>
+            <AppConfirmButton
+              v-else-if="row.action.confirm"
+              variant="danger"
+              tone="error"
+              size="sm"
+              :confirm-label="row.action.confirm"
+              @confirm="row.action.run()"
+            >
+              {{ row.action.label }}
+            </AppConfirmButton>
+            <AppButton v-else size="sm" @click="row.action.run()">{{ row.action.label }}</AppButton>
+          </div>
+        </template>
       </template>
 
       <AppEmptyState
@@ -211,6 +220,12 @@ watch(
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--color-amber);
+}
+
+.row-action {
+  padding: 0 var(--space-2) var(--space-2) var(--space-4);
+  color: var(--color-fg-muted);
+  font-size: var(--text-xs);
 }
 
 .row-main {

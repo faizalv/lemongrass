@@ -68,6 +68,16 @@ export interface CenterRow {
   at: number
   unread: boolean
   open: () => void
+  action?: RowAction
+}
+
+// A button under a stored row. Once pressed, result replaces it.
+export interface RowAction {
+  label: string
+  // Set when the button must be pressed twice, with what it then reads.
+  confirm?: string
+  result?: string
+  run: () => void
 }
 
 export const center = reactive({
@@ -213,6 +223,28 @@ export function sentenceOf(item: Notice): NamePart[] {
       const files = count === 1 ? 'one conflicted file' : `${count} conflicted files`
       return line(tab, ` submitted resolutions for ${files}${where}.`)
     }
+    case 'disk-stopped':
+      return line(
+        'Lemongrass stopped ',
+        item.subject ? [{ text: item.subject, mark: true }] : 'a command',
+        ' from ',
+        tab,
+        `${where}. The tab wrote ${item.detail} to disk within 10 minutes.`
+      )
+    case 'disk-over':
+    case 'disk-day': {
+      const when = item.event === 'disk-day' ? 'today' : 'within 10 minutes'
+      const wrote = ` wrote ${item.detail} to disk ${when}`
+      const program = item.subject
+        ? line(', mostly through ', [{ text: item.subject, mark: true }], '.')
+        : line('.')
+      if (item.outcome === 'agent') return line(tab, `${where}${wrote}`, program)
+      if (item.outcome === 'shell') return line(`A Shell tab${wrote}`, program)
+      return line(
+        item.subject ? [{ text: item.subject, mark: true }] : 'A program',
+        `, running outside lemongrass,${wrote}.`
+      )
+    }
     case 'update-available':
       return line(
         `lemongrass ${item.subject} is ready to install. You have ${item.detail} installed.`
@@ -307,6 +339,37 @@ async function goTo(item: Notice): Promise<void> {
   }
 }
 
+// What came of a disk button, by notice and the time it was raised, since a repeat of the notice offers it again.
+const diskResults = reactive(new Map<string, string>())
+
+function diskAction(item: Notice): RowAction | undefined {
+  const group = item.group
+  if (!group) return undefined
+  const key = `${item.id}:${item.createdAt}`
+  const act = (send: Promise<boolean>, done: string, nothing: string): void => {
+    diskResults.set(key, 'Working on it.')
+    send
+      .then((ok) => diskResults.set(key, ok ? done : nothing))
+      .catch(() => diskResults.set(key, 'That did not work. Is lemongrass still starting?'))
+    if (!item.read) void window.api.notifications.markRead([item.id])
+  }
+  if (item.outcome === 'agent' && item.event !== 'disk-day')
+    return {
+      label: 'Allow more for an hour',
+      result: diskResults.get(key),
+      run: () =>
+        act(window.api.disk.allow(group), 'Allowed for an hour.', 'This tab is no longer limited.')
+    }
+  if (item.outcome === 'shell')
+    return {
+      label: 'Stop the command',
+      confirm: 'Click again to stop it',
+      result: diskResults.get(key),
+      run: () => act(window.api.disk.stop(group), 'Stopped.', 'The command had already ended.')
+    }
+  return undefined
+}
+
 function storedRow(item: Notice): CenterRow {
   return {
     key: item.id,
@@ -318,7 +381,8 @@ function storedRow(item: Notice): CenterRow {
     open: () => {
       if (!item.read) void window.api.notifications.markRead([item.id])
       void goTo(item)
-    }
+    },
+    action: diskAction(item)
   }
 }
 
@@ -597,6 +661,8 @@ const ATTENTION_EVENTS = new Set([
   'task-close-due',
   'task-idle',
   'tab-large-idle',
+  'disk-stopped',
+  'disk-over',
   'mailbox-letter',
   'mailbox-reply'
 ])

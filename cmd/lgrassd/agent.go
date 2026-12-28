@@ -70,6 +70,7 @@ func cmdAgentRun() {
 
 	startThreadService()
 	go runHistoryWatcher()
+	startDiskWatch(svc)
 
 	fmt.Printf("lgrassd agent: listening on %s\n", sockPath)
 	if err := agent.Serve(svc, l, limiter); err != nil {

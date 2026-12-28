@@ -237,6 +237,10 @@ interface Api {
     clear: (ids?: string[]) => Promise<void>
     onChanged: (callback: (items: Notice[]) => void) => () => void
   }
+  disk: {
+    allow: (group: string) => Promise<boolean>
+    stop: (group: string) => Promise<boolean>
+  }
   update: {
     state: () => Promise<UpdateState>
     check: () => Promise<UpdateState>

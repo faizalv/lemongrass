@@ -286,6 +286,16 @@ export function findShellByTab(tabId: string): TabShell | undefined {
   return undefined
 }
 
+// Presses Ctrl+C in the Shell tab whose shell has this pid. False when no open Shell tab has it.
+export function interruptShell(pid: number): boolean {
+  for (const shell of shells.values()) {
+    if (shell.command !== SHELL_COMMAND || shell.process.pid !== pid) continue
+    shell.process.write('\x03')
+    return true
+  }
+  return false
+}
+
 export function killAllShells(): void {
   for (const shell of shells.values()) shell.process.kill()
   shells.clear()

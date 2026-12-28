@@ -14,6 +14,8 @@ import { handleConflictOp, isConflictOp, type ConflictOpRequest } from './confli
 import { handleNudge } from './tabNudge'
 import { hookState, publishTabState, setTabStateWindow } from './tabSessions'
 import { handleWebOp, registerWebHandlers } from './web'
+import type { DiskWritesRequest } from './diskNotice'
+import { handleDiskWrites } from './diskWrites'
 import { handleDeviceActivity } from './deviceTabs'
 import { handleLinkHint, handleMailboxHint } from './mailbox'
 import {
@@ -61,6 +63,8 @@ interface Proposal {
   tab_id?: string
   // The `tab_state` op's new state, empty once the tab's session ended; the `device_activity` op's active or closed.
   state?: string
+  // The `disk_writes` op's report.
+  disk?: DiskWritesRequest['disk']
   // The `web` op's fields.
   channel_id?: string
   command?: string
@@ -383,6 +387,7 @@ async function respond(
       return await handleNudge(nudgeLgrassdPath, String(request.tab_id ?? ''))
     if (request.op === 'web') return await handleWebOp(request)
     if (request.op === 'device_activity') return handleDeviceActivity(request)
+    if (request.op === 'disk_writes') return handleDiskWrites(request, getWindow)
     if (request.op === 'ask_hint') return await handleAskHint()
     if (request.op === 'tab_state') return handleTabState(request)
     if (request.op === 'thinker_started') return handleThinkerStarted(request, getWindow)

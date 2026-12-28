@@ -29,6 +29,8 @@ const (
 	opHTTPFlush           = "http_flush"
 	opAppLogin            = "app_login"
 	opForget              = "forget"
+	opDiskAllow           = "disk_allow"
+	opDiskStop            = "disk_stop"
 )
 
 var connDeadline = 10 * time.Second
@@ -110,6 +112,17 @@ type appLoginPayload struct {
 
 type httpFlushedPayload struct {
 	Flushed int `json:"flushed"`
+}
+
+type diskGroupPayload struct {
+	Group string `json:"group"`
+}
+
+type diskDonePayload struct {
+	// Done is false when there was nothing to allow more for.
+	Done bool `json:"done"`
+	// Result is what a stop did: nothing, killed, or interrupt when the app must press Ctrl+C in the tab.
+	Result string `json:"result,omitempty"`
 }
 
 // Serve accepts connections on l and handles one request per connection, with queryLimiter gating repeated wrong short-id guesses at Query.
@@ -242,6 +255,26 @@ func dispatch(svc *Service, queryLimiter *vault.FailureLimiter, req request) res
 
 	case opWebCommand:
 		return webCommandOp(svc, queryLimiter, req.Payload)
+
+	case opDiskAllow, opDiskStop:
+		var p diskGroupPayload
+		if err := json.Unmarshal(req.Payload, &p); err != nil {
+			return errResponse(err)
+		}
+		if svc.DiskAllow == nil || svc.DiskStop == nil {
+			return errResponse(errors.New("agent: the disk watch is not running"))
+		}
+		var done diskDonePayload
+		var err error
+		if req.Op == opDiskStop {
+			done.Result, err = svc.DiskStop(p.Group)
+		} else {
+			done.Done, err = svc.DiskAllow(p.Group)
+		}
+		if err != nil {
+			return errResponse(err)
+		}
+		return payloadResponse(done)
 
 	case opForget:
 		var p shortIDPayload

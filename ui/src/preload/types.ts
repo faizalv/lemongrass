@@ -2072,6 +2072,9 @@ export type NoticeEvent =
   | 'task-idle'
   | 'tab-large-idle'
   | 'conflict-submitted'
+  | 'disk-stopped'
+  | 'disk-over'
+  | 'disk-day'
   | 'update-available'
   | 'dep-problem'
   | 'vault-locked'
@@ -2089,12 +2092,14 @@ export interface NoticeInput {
   tabId?: string
   // The tab's title when the event happened, shown once the tab is closed.
   tabTitle?: string
-  // A group name, dependency name, version, git error line, or a popup's title.
+  // A group name, dependency name, version, git error line, a heavy writer's command or program, or a popup's title.
   subject?: string
-  // An ask type, a git operation, a turn length in minutes, or a popup's body.
+  // An ask type, a git operation, a turn length in minutes, an amount written, or a popup's body.
   detail?: string
-  // approved, declined, withdrawn for approvals; ran, declined, granted for asks.
+  // approved, declined, withdrawn for approvals; ran, declined, granted for asks; agent, shell, outside for disk writes.
   outcome?: string
+  // What the disk watch knows the writer by, sent back with Allow more or Stop.
+  group?: string
   // Lands already read, such as an event about the tab the human is looking at.
   read?: boolean
   // With a key: recorded only when no item has that key yet, instead of moving it to the top.

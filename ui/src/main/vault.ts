@@ -76,7 +76,7 @@ export function vaultCall<T>(op: string, payload?: unknown): Promise<T> {
   return call<T>('vault', op, payload)
 }
 
-function agentCall<T>(op: string, payload?: unknown): Promise<T> {
+export function agentCall<T>(op: string, payload?: unknown): Promise<T> {
   return call<T>('agent', op, payload)
 }
 

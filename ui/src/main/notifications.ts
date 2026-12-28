@@ -27,6 +27,9 @@ const KINDS: Record<NoticeEvent, NoticeKind> = {
   'task-idle': 'agent',
   'tab-large-idle': 'agent',
   'conflict-submitted': 'agent',
+  'disk-stopped': 'agent',
+  'disk-over': 'app',
+  'disk-day': 'app',
   'update-available': 'app',
   'dep-problem': 'app',
   'vault-locked': 'app',
@@ -40,7 +43,7 @@ const KINDS: Record<NoticeEvent, NoticeKind> = {
 // Popups for these channels stand for a waiting decision, which the center already lists live.
 const DECISION_CHANNELS = new Set(['ask:open', 'workgroup:open-approvals'])
 // Popups for these channels are recorded directly with structured fields and unique keys:
-// notice:open-tab by the renderer with tab names, mailbox:open by mailbox.ts with project context.
+// notice:open-tab by whoever raised it with its tab, mailbox:open by mailbox.ts with project context.
 const SELF_RECORDED_CHANNELS = new Set(['notice:open-tab', 'mailbox:open'])
 
 let items: Notice[] = []
@@ -104,6 +107,7 @@ function clean(input: NoticeInput): NoticeInput | null {
     subject: text(input.subject),
     detail: text(input.detail),
     outcome: text(input.outcome),
+    group: text(input.group),
     read: input.read === true
   }
 }

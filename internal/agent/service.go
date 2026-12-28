@@ -24,6 +24,11 @@ var ErrNoSuchChannel = errors.New("agent: no such channel, or it has expired. As
 type Service struct {
 	vaultClient *gatekeeper.Client
 
+	// DiskAllow and DiskStop are the human's buttons on a disk write notice, set before Serve while the disk watch runs.
+	// Both take the notice's group. DiskAllow reports whether there was anything to act on, DiskStop what it did.
+	DiskAllow func(group string) (bool, error)
+	DiskStop  func(group string) (string, error)
+
 	mu   sync.Mutex
 	byID map[string]vault.ChannelID
 }

@@ -151,6 +151,8 @@ func formatEvent(e PendingEvent) string {
 		return formatLink(e.Ref)
 	case SourceDecouple:
 		return formatDecouple(e.Ref)
+	case SourceDisk:
+		return formatDiskWrites(e.Ref)
 	}
 	return fmt.Sprintf("%s a %s notification arrived.", Prefix, e.Source)
 }

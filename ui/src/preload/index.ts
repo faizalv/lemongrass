@@ -1019,6 +1019,12 @@ const notifications = {
   }
 }
 
+const disk = {
+  // Both resolve to false when there was nothing left to act on.
+  allow: (group: string): Promise<boolean> => ipcRenderer.invoke('disk:allow', group),
+  stop: (group: string): Promise<boolean> => ipcRenderer.invoke('disk:stop', group)
+}
+
 const update = {
   state: (): Promise<UpdateState> => ipcRenderer.invoke('update:state'),
   check: (): Promise<UpdateState> => ipcRenderer.invoke('update:check'),
@@ -1128,6 +1134,7 @@ const web = {
 const api = {
   ask,
   notifications,
+  disk,
   pty,
   accounts,
   usage,

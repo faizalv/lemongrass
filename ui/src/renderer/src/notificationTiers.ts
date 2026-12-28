@@ -17,6 +17,9 @@ const BRIEF_EVENTS = new Set<NoticeEvent>([
   'turn-ended',
   'tab-prompting',
   'conflict-submitted',
+  'disk-stopped',
+  'disk-over',
+  'disk-day',
   'mailbox-notice'
 ])
 
