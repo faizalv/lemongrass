@@ -8,6 +8,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const LGRASS_TIMEOUT_MS = 5_000
 // The line and its Enter go in separate writes with a pause between, for every vendor: an agent CLI that receives both in one write can keep the Enter as part of the input instead of submitting it.
 const SUBMIT_DELAY_MS = 50
+const PASTE_START = '\x1b[200~'
+const PASTE_END = '\x1b[201~'
 
 export interface NudgeReply {
   ok: boolean
@@ -55,7 +57,7 @@ export async function handleNudge(lgrassdPath: string | null, tabId: string): Pr
 
   const text = printable(await composeNudge(lgrassdPath, shell.cwd, tabId))
   if (!text) return { ok: true, typed: false, reason: 'nothing pending' }
-  await submit(shell, text)
+  await submitLine(shell, text)
   return { ok: true, typed: true }
 }
 
@@ -68,6 +70,15 @@ async function submit(
   shell.type('\r')
 }
 
+// Codex takes text that arrives this fast for a paste and turns an Enter soon after it into a line break. An explicit
+// paste has a clear end, so there the Enter submits without a pause long enough to see.
+function submitLine(
+  shell: NonNullable<ReturnType<typeof findShellByTab>>,
+  line: string
+): Promise<void> {
+  return submit(shell, shell.command === 'codex' ? PASTE_START + line + PASTE_END : line)
+}
+
 const TYPING_WAIT_MS = 30_000
 const TYPING_POLL_MS = 500
 
@@ -78,16 +89,13 @@ export async function typeSystemLine(tabId: string, text: string): Promise<boole
     const shell = findShellByTab(tabId)
     if (!shell) return false
     if (!shell.humanIsTyping()) {
-      await submit(shell, printable(text))
+      await submitLine(shell, printable(text))
       return true
     }
     if (Date.now() > deadline) return false
     await new Promise((resolve) => setTimeout(resolve, TYPING_POLL_MS))
   }
 }
-
-const PASTE_START = '\x1b[200~'
-const PASTE_END = '\x1b[201~'
 
 // Keeps line breaks and tabs and drops every other control character, ESC included, so the text
 // cannot end the bracketed paste early or send keys of its own.

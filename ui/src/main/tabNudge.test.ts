@@ -83,29 +83,22 @@ function fixture(
   }
 }
 
-test('a notice is written before a separately delayed Enter for codex', async () => {
-  const f = fixture('codex')
-  const result = f.handleNudge('/tmp/lgrassd', TAB_ID)
-  await Promise.resolve()
-  assert.deepEqual(f.writes, [NOTICE])
-  assert.equal(f.timers.length, 1)
-  assert.equal(f.timers[0].delay, 50)
-  f.timers[0].callback()
-  assert.equal((await result).typed, true)
-  assert.deepEqual(f.writes, [NOTICE, '\r'])
-})
-
-test('a notice is written before a separately delayed Enter for claude', async () => {
-  const f = fixture('claude')
-  const result = f.handleNudge('/tmp/lgrassd', TAB_ID)
-  await Promise.resolve()
-  assert.deepEqual(f.writes, [NOTICE])
-  assert.equal(f.timers.length, 1)
-  assert.equal(f.timers[0].delay, 50)
-  f.timers[0].callback()
-  assert.equal((await result).typed, true)
-  assert.deepEqual(f.writes, [NOTICE, '\r'])
-})
+for (const [command, typed] of [
+  ['claude', NOTICE],
+  ['agy', NOTICE],
+  ['codex', `\x1b[200~${NOTICE}\x1b[201~`]
+])
+  test(`a notice is written before a separately delayed Enter for ${command}`, async () => {
+    const f = fixture(command)
+    const result = f.handleNudge('/tmp/lgrassd', TAB_ID)
+    await Promise.resolve()
+    assert.deepEqual(f.writes, [typed])
+    assert.equal(f.timers.length, 1)
+    assert.equal(f.timers[0].delay, 50)
+    f.timers[0].callback()
+    assert.equal((await result).typed, true)
+    assert.deepEqual(f.writes, [typed, '\r'])
+  })
 
 test('human typing defers the notice before consuming or writing it', async () => {
   const f = fixture('codex', true)
