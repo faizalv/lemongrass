@@ -246,6 +246,7 @@ async function onRemove(name: string): Promise<void> {
           Gemini and third-party quota comes from Antigravity's statusline. When Antigravity is
           idle, its last known figures are shown. Your own statusline command still runs.
         </p>
+        <CompactionSetting agent="agy" vendor="Antigravity" default-point="about 512K tokens" />
       </section>
 
       <section v-else class="settings-section">

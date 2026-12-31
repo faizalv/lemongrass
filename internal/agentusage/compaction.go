@@ -20,9 +20,12 @@ const (
 	CompactionManaged = "managed"
 )
 
-// Antigravity has no compaction setting. It reports a 1,048,576-token window but compacted right after 511,822 tokens
-// in an observed session, so this is where its summary replaces the conversation.
-const agyCompactAt = 512_000
+// Antigravity compacts around 512K tokens by default on its 1,048,576-token window (observed right after 511,822
+// tokens). Users can override the threshold with AGY_CLI_AUTO_COMPACT_OVERRIDE (exact tokens, K/M shorthand, or %).
+const (
+	agyDefaultCompactAt   = 512_000
+	agyCompactOverrideEnv = "AGY_CLI_AUTO_COMPACT_OVERRIDE"
+)
 
 // Claude Code documents compaction at "about 367K" for its 400K default window and "about 967K" for a 1M window and
 // gives no formula, so the point is taken as the window minus this gap.
@@ -36,6 +39,40 @@ const (
 
 // getenv reads the session's environment, which the statusline and hook processes inherit from the agent.
 var getenv = os.Getenv
+
+// agyCompactAt returns the token count at which Antigravity will auto-compact this session, 0 when lemongrass
+// manages compaction or the window is unknown. A user-supplied AGY_CLI_AUTO_COMPACT_OVERRIDE replaces the default,
+// capped at the model's window.
+func agyCompactAt(window int64) int64 {
+	if window <= 0 || getenv(CompactionEnv) == CompactionManaged {
+		return 0
+	}
+	if v, ok := parseAgyCompactOverride(getenv(agyCompactOverrideEnv), window); ok {
+		return min(v, window)
+	}
+	return min(agyDefaultCompactAt, window)
+}
+
+// parseAgyCompactOverride parses AGY_CLI_AUTO_COMPACT_OVERRIDE as an exact token count, K/M shorthand, or a percentage
+// of window. Percentages at or above 100% clamp cleanly to window to avoid float rounding past the ceiling.
+func parseAgyCompactOverride(s string, window int64) (int64, bool) {
+	s = strings.TrimSpace(strings.ToLower(s))
+	if s == "" {
+		return 0, false
+	}
+	if strings.HasSuffix(s, "%") {
+		f, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(s, "%")), 64)
+		if err != nil || f <= 0 || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		if f >= 100 {
+			return window, true
+		}
+		n := int64(float64(window) * f / 100)
+		return n, n > 0
+	}
+	return parseTokens(s)
+}
 
 // claudeCompactAt returns the token count at which Claude Code will auto-compact this session, 0 when lemongrass
 // manages compaction, the user turned it off, or the window is unknown. It reads only what Claude Code documents for
@@ -149,7 +186,7 @@ func parseTokens(s string) (int64, bool) {
 		scale, s = 1_000_000, strings.TrimSuffix(s, "m")
 	}
 	f, err := strconv.ParseFloat(s, 64)
-	if err != nil || f <= 0 || math.IsInf(f, 0) {
+	if err != nil || f <= 0 || math.IsNaN(f) || math.IsInf(f, 0) {
 		return 0, false
 	}
 	return int64(f * scale), true

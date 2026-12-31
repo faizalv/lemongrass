@@ -19,7 +19,7 @@ import { releaseDeviceTab } from './deviceTabs'
 import { resolveShellBinary } from './shellBinary'
 import { agentPath } from './agentPaths'
 import { SHELL_COMMAND, shellTabLaunch } from './shellTab'
-import { agyLaunch } from './agyLaunch'
+import { agyCompactionEnv, agyLaunch } from './agyLaunch'
 import { codexCompactionArgs, codexCompactionEnv, codexContextArgs } from './codexContextLaunch'
 import {
   claudeCompactionLaunch,
@@ -59,7 +59,7 @@ interface SpawnOptions {
   account?: string
   /** Which orientation a Claude tab starts with. */
   orientation?: OrientationRole
-  /** The human's compaction toggle for this agent at launch; see claudeCompactionLaunch and codexCompactionArgs. */
+  /** The human's compaction toggle for this agent at launch; see claudeCompactionLaunch, agyCompactionEnv and codexCompactionArgs. */
   managedCompaction?: boolean
   cols?: number
   rows?: number
@@ -156,6 +156,12 @@ export function registerPtyHandlers(
       opts.command === 'codex' ? codexContextArgs(opts.args ?? [], opts.cwd ?? homedir()) : []
     const managedCompaction = opts.managedCompaction ?? false
     const claudeCompaction = claudeCompactionLaunch(opts.command, managedCompaction, process.env)
+    const agyCompaction =
+      opts.command === 'agy' ? agyCompactionEnv(managedCompaction, process.env) : {}
+    const agyCompactionVars =
+      Object.keys(agyCompaction).length > 0
+        ? { ...agyCompaction, [COMPACTION_ENV]: COMPACTION_MANAGED }
+        : {}
     // Codex adds its flags only when the user's own configuration leaves compaction to it, and only then is the tab
     // marked managed, so a user's own limit keeps its compaction point on the meter.
     const codexCompaction =
@@ -191,6 +197,7 @@ export function registerPtyHandlers(
       ...startupTrimEnv(opts.command),
       ...orientation.env,
       ...agy.env,
+      ...agyCompactionVars,
       ...claudeCompaction.env,
       ...codexCompactionVars,
       ...(opts.tabId ? { LGRASS_TAB_ID: opts.tabId } : {}),

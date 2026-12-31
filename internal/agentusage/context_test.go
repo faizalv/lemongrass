@@ -24,9 +24,16 @@ func itoa(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
 
-// clearCompactionEnv keeps the developer's own Claude settings and variables out of a test.
+// clearCompactionEnv keeps the developer's own vendor compaction settings and variables out of a test.
 func clearCompactionEnv(t *testing.T) {
-	for _, k := range []string{CompactionEnv, "CLAUDE_CONFIG_DIR", "DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "CLAUDE_CODE_AUTO_COMPACT_WINDOW"} {
+	for _, k := range []string{
+		CompactionEnv,
+		"CLAUDE_CONFIG_DIR",
+		"DISABLE_AUTO_COMPACT",
+		"DISABLE_COMPACT",
+		"CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+		agyCompactOverrideEnv,
+	} {
 		t.Setenv(k, "")
 	}
 }

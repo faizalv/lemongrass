@@ -8,7 +8,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 // @ts-ignore node --test imports the .ts source by its extension
-import { AGY_RESUMED_ENV, agyLaunch, quoteCommandPath } from './agyLaunch.ts'
+import {
+  AGY_COMPACT_OVERRIDE_ENV,
+  AGY_COMPACT_OVERRIDE_VALUE,
+  AGY_RESUMED_ENV,
+  agyCompactionEnv,
+  agyLaunch,
+  quoteCommandPath
+} from './agyLaunch.ts'
 
 function home(): string {
   return mkdtempSync(join(tmpdir(), 'agy-launch-'))
@@ -106,4 +113,24 @@ test('on Windows an lgrassd path is caret escaped for cmd, never quoted', () => 
     quoteCommandPath('C:\\Users\\a^b,c;d=e\\lgrassd.exe', 'win32'),
     'C:/Users/a^^b^,c^;d^=e/lgrassd.exe'
   )
+})
+
+test('a managed agy tab raises its compaction ceiling to 80%', () => {
+  assert.deepEqual(agyCompactionEnv(true, {}), {
+    [AGY_COMPACT_OVERRIDE_ENV]: AGY_COMPACT_OVERRIDE_VALUE
+  })
+})
+
+test('an agy tab with the toggle off gets no compaction override', () => {
+  assert.deepEqual(agyCompactionEnv(false, {}), {})
+})
+
+test("the user's AGY_CLI_AUTO_COMPACT_OVERRIDE wins and leaves the tab unmanaged", () => {
+  assert.deepEqual(agyCompactionEnv(true, { [AGY_COMPACT_OVERRIDE_ENV]: '700K' }), {})
+})
+
+test('a blank AGY_CLI_AUTO_COMPACT_OVERRIDE is treated as unset', () => {
+  assert.deepEqual(agyCompactionEnv(true, { [AGY_COMPACT_OVERRIDE_ENV]: '   ' }), {
+    [AGY_COMPACT_OVERRIDE_ENV]: AGY_COMPACT_OVERRIDE_VALUE
+  })
 })

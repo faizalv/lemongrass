@@ -3,8 +3,8 @@
 
 import { reactive } from 'vue'
 
-// Agents whose compaction point lemongrass can raise through a documented launch setting. Antigravity has none.
-export type CompactionAgent = 'claude' | 'codex'
+// Agents whose compaction point lemongrass can raise through a documented launch setting.
+export type CompactionAgent = 'claude' | 'codex' | 'agy'
 
 const PREF_KEY = 'lemongrass.managedCompaction'
 
@@ -16,7 +16,11 @@ function load(): Record<CompactionAgent, boolean> {
     // ignore
   }
   // On unless the human turned it off: a session that keeps its whole context is the better default.
-  return { claude: saved.claude !== false, codex: saved.codex !== false }
+  return {
+    claude: saved.claude !== false,
+    codex: saved.codex !== false,
+    agy: saved.agy !== false
+  }
 }
 
 export const compactionSettings = reactive(load())
@@ -32,5 +36,7 @@ export function setManagedCompaction(agent: CompactionAgent, on: boolean): void 
 
 // What a tab is launched with. The setting applies to tabs started after it changes.
 export function managedCompactionFor(command: string): boolean {
-  return command === 'claude' || command === 'codex' ? compactionSettings[command] : false
+  return command === 'claude' || command === 'codex' || command === 'agy'
+    ? compactionSettings[command]
+    : false
 }

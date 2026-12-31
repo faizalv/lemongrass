@@ -79,6 +79,39 @@ func TestClaudeCompactAtReadsTheAccountConfigDir(t *testing.T) {
 	}
 }
 
+func TestAgyCompactAt(t *testing.T) {
+	cases := []struct {
+		name   string
+		env    map[string]string
+		window int64
+		want   int64
+	}{
+		{name: "default on a 1M window", window: 1_048_576, want: 512_000},
+		{name: "default capped at smaller window", window: 200_000, want: 200_000},
+		{name: "managed by lemongrass", env: map[string]string{CompactionEnv: CompactionManaged, agyCompactOverrideEnv: "80%"}, window: 1_048_576},
+		{name: "user percentage override", env: map[string]string{agyCompactOverrideEnv: "80%"}, window: 1_048_576, want: 838_860},
+		{name: "user percentage above 100 clamps to window", env: map[string]string{agyCompactOverrideEnv: "120%"}, window: 1_048_576, want: 1_048_576},
+		{name: "user exact token override", env: map[string]string{agyCompactOverrideEnv: "700000"}, window: 1_048_576, want: 700_000},
+		{name: "user K shorthand override", env: map[string]string{agyCompactOverrideEnv: "800K"}, window: 1_048_576, want: 800_000},
+		{name: "user M shorthand override", env: map[string]string{agyCompactOverrideEnv: "0.5M"}, window: 1_048_576, want: 500_000},
+		{name: "user override capped at model window", env: map[string]string{agyCompactOverrideEnv: "2M"}, window: 1_048_576, want: 1_048_576},
+		{name: "invalid override falls back to default", env: map[string]string{agyCompactOverrideEnv: "bogus"}, window: 1_048_576, want: 512_000},
+		{name: "NaN override falls back to default", env: map[string]string{agyCompactOverrideEnv: "NaN"}, window: 1_048_576, want: 512_000},
+		{name: "unknown window", window: 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			clearCompactionEnv(t)
+			for k, v := range c.env {
+				t.Setenv(k, v)
+			}
+			if got := agyCompactAt(c.window); got != c.want {
+				t.Errorf("agyCompactAt(%d) = %d, want %d", c.window, got, c.want)
+			}
+		})
+	}
+}
+
 func TestRecordContextCarriesCompactionPoint(t *testing.T) {
 	clearCompactionEnv(t)
 	home := t.TempDir()
@@ -86,10 +119,17 @@ func TestRecordContextCarriesCompactionPoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := ReadContexts(home)
-	if got[tabA].CompactAt != agyCompactAt {
-		t.Errorf("agy compact_at = %d, want %d", got[tabA].CompactAt, agyCompactAt)
+	if got[tabA].CompactAt != agyDefaultCompactAt {
+		t.Errorf("agy compact_at = %d, want %d", got[tabA].CompactAt, agyDefaultCompactAt)
 	}
 	t.Setenv(CompactionEnv, CompactionManaged)
+	if err := RecordAgyContext(home, tabA, contextPayload(4, 0, 1000), time.Unix(1793170000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = ReadContexts(home)
+	if got[tabA].CompactAt != 0 {
+		t.Errorf("managed agy compact_at = %d, want 0", got[tabA].CompactAt)
+	}
 	if err := RecordContext(home, tabA, contextPayload(5, 0, 1000), time.Unix(1793170000, 0)); err != nil {
 		t.Fatal(err)
 	}

@@ -95,7 +95,7 @@ func recordContext(home, tabID, vendor string, payload []byte, now time.Time) er
 	rec := Context{UsedTokens: u.Input + u.CacheCreation + u.CacheRead, WindowTokens: cw.Size, SeenAt: now.Unix(), Vendor: vendor}
 	switch vendor {
 	case agyVendor:
-		rec.CompactAt = agyCompactAt
+		rec.CompactAt = agyCompactAt(cw.Size)
 	case "":
 		rec.CompactAt = claudeCompactAt(home, p.Workspace.ProjectDir, p.Model.ID, cw.Size)
 	}

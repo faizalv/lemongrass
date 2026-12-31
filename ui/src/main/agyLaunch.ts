@@ -15,6 +15,18 @@ export interface AgyLaunch {
 // the laws at the first prompt of such a process, and the value differs per launch so it renews exactly once each.
 export const AGY_RESUMED_ENV = 'LGRASS_AGY_RESUMED'
 
+// Documented agy 1.5.15+ override for the auto-compaction trigger. Setting 80% clears lemongrass's 60% long-session
+// warning with headroom before overflow while scaling across model window sizes.
+export const AGY_COMPACT_OVERRIDE_ENV = 'AGY_CLI_AUTO_COMPACT_OVERRIDE'
+export const AGY_COMPACT_OVERRIDE_VALUE = '80%'
+
+// Session-only override; writes nothing to settings.json. An existing user override wins and leaves the tab unmanaged
+// so the meter reflects the user's own ceiling instead of hiding compact_at.
+export function agyCompactionEnv(managed: boolean, env: NodeJS.ProcessEnv): Record<string, string> {
+  if (!managed || env[AGY_COMPACT_OVERRIDE_ENV]?.trim()) return {}
+  return { [AGY_COMPACT_OVERRIDE_ENV]: AGY_COMPACT_OVERRIDE_VALUE }
+}
+
 const SHELL_SAFE = /^[A-Za-z0-9/._\-+@%:,=]+$/
 const CMD_SPECIAL = /[ \t&|<>()^,;=]/g
 
