@@ -30,7 +30,7 @@ const vendors = [
       </span>
     </h1>
     <p class="sub">
-      Agents that know your project. Quality work out of the box. Full capability, with a safety check on every step.
+      Real terminals, credentials agents never see, shared project memory, and a guard on every command.
     </p>
     <div class="actions">
       <VPButton size="big" theme="brand" text="Download" href="#install" />

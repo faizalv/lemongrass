@@ -35,7 +35,7 @@ const development = [
 export default defineConfig({
   title: 'Lemongrass',
   description:
-    'The agent centered IDE for Claude Code, Codex and Antigravity. Agents that know your project, quality work out of the box, and full capability with a safety check on every step.',
+    'The agent centered IDE for Claude Code, Codex and Antigravity. Real terminals, credentials agents never see, shared project memory, and a guard on every command.',
   lang: 'en-US',
   cleanUrls: true,
   appearance: 'dark',
@@ -49,13 +49,11 @@ export default defineConfig({
     nav: [
       { text: 'Install', link: '/install' },
       { text: 'Guides', link: '/guides/first-five-minutes' },
-      { text: 'Roadmap', link: '/roadmap' },
       { text: 'Development', link: '/development/architecture' }
     ],
     sidebar: [
       { text: 'Get started', items: [{ text: 'Install and uninstall', link: '/install' }] },
       { text: 'Guides', items: guides },
-      { text: 'Roadmap', link: '/roadmap' },
       { text: 'Development', items: development }
     ],
     socialLinks: [{ icon: 'github', link: 'https://github.com/faizalv/lemongrass' }],

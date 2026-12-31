@@ -9,12 +9,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '../..')
 const GUIDES_DIR = path.join(REPO_ROOT, 'docs/guides')
 const SIDEBAR_FILE = path.join(REPO_ROOT, 'docs/.vitepress/guides.ts')
-const README_FILE = path.join(REPO_ROOT, 'README.md')
 const HOMEPAGE_FILE = path.join(REPO_ROOT, 'docs/.vitepress/theme/components/HomePage.vue')
 
-const SITE_BASE = 'https://lemongrass.sankasten.com'
-const START_MARKER = '<!-- guides:start -->'
-const END_MARKER = '<!-- guides:end -->'
 const checkOnly = process.argv.includes('--check')
 
 function parseFrontmatter(raw, filePath) {
@@ -50,17 +46,13 @@ function loadGuides() {
     const raw = fs.readFileSync(fullPath, 'utf8')
     const meta = parseFrontmatter(raw, fullPath)
     const order = Number(meta.order)
-    if (!meta.title || !Number.isFinite(order) || !meta.readmeTitle || !meta.readmeSummary) {
-      throw new Error(
-        `Guide ${file} must define frontmatter fields: title, order, readmeTitle, readmeSummary`
-      )
+    if (!meta.title || !Number.isFinite(order)) {
+      throw new Error(`Guide ${file} must define frontmatter fields: title, order`)
     }
     return {
       slug,
       order,
       title: meta.title,
-      readmeTitle: meta.readmeTitle,
-      readmeSummary: meta.readmeSummary,
       link: `/guides/${slug}`
     }
   })
@@ -83,13 +75,6 @@ function renderSidebarTs(guides) {
     ']',
     ''
   ].join('\n')
-}
-
-function renderReadmeBlock(guides) {
-  const bullets = guides.map(
-    (g) => `- **[${g.readmeTitle}.](${SITE_BASE}${g.link})** ${g.readmeSummary}`
-  )
-  return `${START_MARKER}\n${bullets.join('\n')}\n${END_MARKER}`
 }
 
 function checkHomePageLinks(guides) {
@@ -115,18 +100,6 @@ const guides = loadGuides()
 const expectedSidebar = renderSidebarTs(guides)
 const currentSidebar = fs.existsSync(SIDEBAR_FILE) ? fs.readFileSync(SIDEBAR_FILE, 'utf8') : ''
 
-const currentReadme = fs.readFileSync(README_FILE, 'utf8')
-const startIdx = currentReadme.indexOf(START_MARKER)
-const endIdx = currentReadme.indexOf(END_MARKER)
-if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) {
-  console.error(`README.md must contain ${START_MARKER} and ${END_MARKER} markers.`)
-  process.exit(1)
-}
-const expectedReadme =
-  currentReadme.slice(0, startIdx) +
-  renderReadmeBlock(guides) +
-  currentReadme.slice(endIdx + END_MARKER.length)
-
 const issues = []
 if (currentSidebar !== expectedSidebar) {
   if (checkOnly) {
@@ -135,20 +108,6 @@ if (currentSidebar !== expectedSidebar) {
     fs.writeFileSync(SIDEBAR_FILE, expectedSidebar)
     console.log('Updated docs/.vitepress/guides.ts')
   }
-}
-
-if (currentReadme !== expectedReadme) {
-  if (checkOnly) {
-    issues.push('README.md guide list is out of sync with docs/guides/*.md (run `make docs-sync`).')
-  } else {
-    fs.writeFileSync(README_FILE, expectedReadme)
-    console.log('Updated README.md')
-  }
-}
-
-const staleReadmeFeatures = expectedReadme.match(/\/features\/[a-z0-9-]+/g) || []
-for (const link of staleReadmeFeatures) {
-  issues.push(`README.md still links to retired feature route: ${link}`)
 }
 
 issues.push(...checkHomePageLinks(guides))
